@@ -2398,7 +2398,7 @@ class AtaBlogClient:
                 "--commit-hash",
                 commit_hash,
             ],
-            timeout=1800,
+            timeout=5400,  # fix-adhoc hotfix: slow uplink needs more than 1800 s
             label="Pages preview upload",
         )
         payload = self._parse_checked_command_json(result, "Pages preview")
@@ -3572,13 +3572,88 @@ class AtaBlogClient:
     ) -> Dict[str, Any]:
         """Serialize source capture and transaction work for one Notion page."""
         with self._exclusive_publisher_lock(self._publisher_page_lock_path(page_id)):
-            return self._publish_static_transaction_locked(
+            result = self._publish_static_transaction_locked(
                 page_id=page_id,
                 status=status,
                 check_duplicates=check_duplicates,
                 featured_image=featured_image,
                 force=force,
             )
+        self._sync_static_corpus_to_git(result)
+        return result
+
+    def _sync_static_corpus_to_git(self, result: Dict[str, Any]) -> None:
+        """Commit and push the static post corpus after a promotion.
+
+        A staged post file used to reach the other host only through
+        Dropbox, which lagged silently more than once (2026-11-28/29): a
+        build on the behind host deployed a smaller corpus and live posts
+        404'd. Saving the corpus into the ATABlogger repo on every
+        promotion makes git the transport of record. Best-effort by
+        design: the post is already live when this runs, so a git failure
+        is reported as a result warning, never raised.
+        """
+        if result.get("promoted") is not True:
+            return
+        repo = STATIC_REPOSITORY_ROOT
+        if not (repo / ".git").exists():
+            return
+        posts_rel = "static-site/src/data/posts"
+        env = dict(os.environ, GIT_TERMINAL_PROMPT="0")
+
+        def git(*args: str, timeout: int = 60) -> subprocess.CompletedProcess:
+            return subprocess.run(
+                ["git", "-C", str(repo), *args],
+                capture_output=True,
+                text=True,
+                timeout=timeout,
+                env=env,
+            )
+
+        try:
+            add = git("add", "-A", "--", posts_rel)
+            if add.returncode != 0:
+                raise ClientError(add.stderr.strip() or "git add failed")
+            if git("diff", "--cached", "--quiet", "--", posts_rel).returncode == 0:
+                return
+            subject: Optional[str] = None
+            try:
+                subject = self._published_post_title(result)
+            except Exception:
+                subject = None
+            commit = git(
+                "commit",
+                "-m",
+                f"content: save published {subject or 'post'} post",
+                "--",
+                posts_rel,
+            )
+            if commit.returncode != 0:
+                raise ClientError(commit.stderr.strip() or "git commit failed")
+            branch = git("rev-parse", "--abbrev-ref", "HEAD").stdout.strip() or "main"
+            push = git("push", "origin", branch, timeout=180)
+            if push.returncode != 0:
+                raise ClientError(push.stderr.strip() or "git push failed")
+        except Exception as exc:
+            result.setdefault("warnings", []).append(
+                f"git corpus sync failed: {exc}"
+            )
+
+    def _published_post_title(self, result: Dict[str, Any]) -> Optional[str]:
+        """Return the promoted post's frontmatter title for a commit subject."""
+        slug = self._slug_from_url(str(result.get("static_url") or ""), required=False)
+        if not slug:
+            return None
+        post = self._find_static_post(slug)
+        if post is None:
+            return None
+        head = post.read_text(errors="strict").split("---", 2)
+        if len(head) < 3:
+            return None
+        for line in head[1].splitlines():
+            if line.startswith("title: "):
+                return line[len("title: ") :].strip().strip('"') or None
+        return None
 
     def _publish_static_transaction_locked(
         self,
