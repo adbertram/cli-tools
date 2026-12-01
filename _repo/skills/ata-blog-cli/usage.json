@@ -1,7 +1,7 @@
 {
   "tool": "ata-blog",
   "description": "CLI for managing ATA Blog (adamtheautomator.com)",
-  "discovered_at": "2026-10-13T18:38:02Z",
+  "discovered_at": "2026-12-01T14:46:24Z",
   "total_commands": 37,
   "global_options": [
     {
@@ -146,7 +146,7 @@
                 },
                 {
                   "name": "--filter",
-                  "type": "TEXT",
+                  "type": "list[str]",
                   "required": false,
                   "help": "Filter: field:op:value (e.g., active:eq:True)",
                   "short": "-f"
@@ -387,7 +387,7 @@
             },
             {
               "name": "--filter",
-              "type": "TEXT",
+              "type": "list[str]",
               "required": false,
               "help": "Filter: field:op:value (e.g., name:eq:DevOps, count:gt:10)",
               "short": "-f"
@@ -541,7 +541,7 @@
             },
             {
               "name": "--filter",
-              "type": "TEXT",
+              "type": "list[str]",
               "required": false,
               "help": "Filter results (field:op:value). E.g., earnings:gt:50, rpm:gt:20",
               "short": "-f"
@@ -742,7 +742,7 @@
                 },
                 {
                   "name": "--filter",
-                  "type": "TEXT",
+                  "type": "list[str]",
                   "required": false,
                   "help": "Filter: field:op:value (e.g., text:contains:bug)",
                   "short": "-f"
@@ -999,7 +999,7 @@
             },
             {
               "name": "--filter",
-              "type": "TEXT",
+              "type": "list[str]",
               "required": false,
               "help": "Filter: field:op:value (e.g., name:eq:MyItem, status:contains:active)",
               "short": "-f"
@@ -1291,7 +1291,7 @@
             },
             {
               "name": "--property",
-              "type": "TEXT",
+              "type": "list[str]",
               "required": false,
               "help": "Property update (Name:value)",
               "short": "-p"
@@ -1389,7 +1389,7 @@
             },
             {
               "name": "--filter",
-              "type": "TEXT",
+              "type": "list[str]",
               "required": false,
               "help": "Filter: field:op:value (e.g., name:eq:DevOps, count:gt:10)",
               "short": "-f"
