@@ -21,11 +21,14 @@ AtaBlogClient.find_next_schedule_slot).
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 import pytest
 
 import ata_blog_cli.client as client_module
 from ata_blog_cli.client import AtaBlogClient, ClientError
+
+_CHICAGO = ZoneInfo("America/Chicago")
 
 
 class _Config:
@@ -143,9 +146,11 @@ def test_occupied_times_come_from_notion_scheduled_pages(monkeypatch, tmp_path):
     slot_dt = datetime.fromisoformat(client.find_next_schedule_slot())
 
     assert client.list_calls == [{"status": "Scheduled", "limit": 100, "filters": None}]
-    # 09:00 (1.5h from 10:30) and 13:00 (2.5h from 10:30) both violate the
-    # 4h gap rule against the scheduled page; 17:00 rolls to the next day at
-    # 09:00, which finally clears the gap.
+    # The occupied page (2026-08-04T10:30:00+00:00) and the first candidate
+    # (2026-08-04T09:00:00+00:00) fall on the same America/Chicago calendar
+    # day (2026-08-04), so that day is already occupied -- period, not a
+    # 4-hour-gap violation. The pick rolls to the next day's 09:00 opening,
+    # which lands on a different Chicago day.
     assert slot_dt.astimezone(timezone.utc) == datetime(2026, 8, 5, 9, 0, 0, tzinfo=timezone.utc)
 
 
@@ -198,13 +203,17 @@ def test_scheduled_query_at_the_list_limit_raises(monkeypatch, tmp_path):
         client.find_next_schedule_slot()
 
 
-def test_window_with_two_scheduled_pages_per_day_raises_no_available_slot(monkeypatch, tmp_path):
+def test_window_with_one_scheduled_page_exhausts_a_one_day_wide_window(monkeypatch, tmp_path):
+    """Under the one-per-Chicago-day rule, a single occupied page already
+    exhausts its calendar day, so a window that spans only that one day has
+    nothing left to offer.
+    """
     utc_now = datetime(2026, 8, 3, 8, 0, 0, tzinfo=timezone.utc)  # Monday
     client = _make_client(
         monkeypatch,
         tmp_path,
         utc_now,
-        scheduled_slots=["2026-08-04T09:00:00+00:00", "2026-08-04T13:00:00+00:00"],
+        scheduled_slots=["2026-08-04T09:00:00+00:00"],
     )
     window = (
         datetime(2026, 8, 4, 9, 0, 0, tzinfo=timezone.utc),  # Tuesday
@@ -313,9 +322,11 @@ def test_evening_seed_rolls_into_the_next_weekday_window(monkeypatch, tmp_path):
 def test_consecutive_slots_all_land_inside_the_publishing_window(monkeypatch, tmp_path):
     """Serialized publishes must never walk past the window.
 
-    The reported failure: three consecutive calls from a Monday evening returned
-    20:00, 00:00 and 04:00 UTC, because each 4-hour conflict push skipped the
-    upper-bound check once the candidate crossed midnight.
+    Under the one-post-per-America/Chicago-calendar-day rule, each of a run
+    of serialized auto-schedule picks must land on its own calendar day: once
+    a day is occupied by an earlier pick, the next pick rolls forward (skipping
+    weekends) until it finds a free Chicago day, always reopening at that
+    day's 09:00 UTC window start.
     """
     utc_now = datetime(2026, 9, 7, 19, 3, 0, tzinfo=timezone.utc)  # Monday evening
     client = _make_client(monkeypatch, tmp_path, utc_now)
@@ -340,8 +351,93 @@ def test_consecutive_slots_all_land_inside_the_publishing_window(monkeypatch, tm
         assert 9 <= slot.hour < 17, f"{slot.isoformat()} falls outside 09:00-17:00 UTC"
     assert slots == sorted(slots)
     assert len(set(slots)) == len(slots)
-    assert slots[:3] == [
-        datetime(2026, 9, 8, 9, 0, 0, tzinfo=timezone.utc),
-        datetime(2026, 9, 8, 13, 0, 0, tzinfo=timezone.utc),
-        datetime(2026, 9, 9, 9, 0, 0, tzinfo=timezone.utc),
-    ]
+
+    # One pick per weekday, each at the 09:00 UTC window opening, starting
+    # the first weekday after the Monday-evening seed (Tuesday 2026-09-08).
+    expected = []
+    day = datetime(2026, 9, 8, 9, 0, 0, tzinfo=timezone.utc)
+    while len(expected) < 20:
+        if day.weekday() < 5:
+            expected.append(day)
+        day = day + timedelta(days=1)
+    assert slots == expected
+
+    # Every pick lands on a distinct America/Chicago calendar day too, since
+    # that is the dimension the occupancy rule actually enforces.
+    chicago_dates = [slot.astimezone(_CHICAGO).date() for slot in slots]
+    assert len(set(chicago_dates)) == len(chicago_dates)
+
+
+def test_utc_date_boundary_slot_occupies_its_chicago_calendar_day(monkeypatch, tmp_path):
+    """The actual bug this fix targets: occupancy must key off the America/
+    Chicago calendar day, not the UTC calendar day.
+
+    2026-08-05T03:00:00+00:00 is 2026-08-04 22:00 in America/Chicago (CDT,
+    UTC-5) -- Chicago date 2026-08-04, even though its UTC date is 2026-08-05.
+    Comparing UTC dates (the pre-fix behavior) would miss this entirely: the
+    candidate's UTC date (2026-08-04) would never match the occupied slot's
+    UTC date (2026-08-05), so the day would wrongly look free.
+    """
+    utc_now = datetime(2026, 8, 4, 8, 0, 0, tzinfo=timezone.utc)  # Tuesday morning, before the window
+    client = _make_client(
+        monkeypatch,
+        tmp_path,
+        utc_now,
+        scheduled_slots=["2026-08-05T03:00:00+00:00"],
+    )
+
+    occupied_slot = datetime(2026, 8, 5, 3, 0, 0, tzinfo=timezone.utc)
+    assert occupied_slot.astimezone(_CHICAGO).date().isoformat() == "2026-08-04"
+
+    slot_dt = datetime.fromisoformat(client.find_next_schedule_slot())
+
+    # The candidate seeded on Chicago-date 2026-08-04 (2026-08-04T09:00:00Z)
+    # finds that Chicago day already occupied, so it must roll to the next
+    # day's 09:00 UTC opening rather than being accepted on the spot.
+    assert slot_dt.astimezone(timezone.utc) == datetime(2026, 8, 5, 9, 0, 0, tzinfo=timezone.utc)
+
+
+def test_three_consecutive_occupied_chicago_days_roll_to_the_first_free_day(monkeypatch, tmp_path):
+    """Multiple consecutive occupied Chicago days must all be skipped."""
+    utc_now = datetime(2026, 8, 3, 20, 0, 0, tzinfo=timezone.utc)  # Monday evening, after the window
+    client = _make_client(
+        monkeypatch,
+        tmp_path,
+        utc_now,
+        scheduled_slots=[
+            "2026-08-04T09:00:00+00:00",  # Tuesday
+            "2026-08-05T09:00:00+00:00",  # Wednesday
+            "2026-08-06T09:00:00+00:00",  # Thursday
+        ],
+    )
+
+    slot_dt = datetime.fromisoformat(client.find_next_schedule_slot())
+
+    # Tuesday through Thursday are all occupied; Friday 2026-08-07 is the
+    # first free Chicago day, and the window reopens at 09:00 UTC.
+    assert slot_dt.astimezone(timezone.utc) == datetime(2026, 8, 7, 9, 0, 0, tzinfo=timezone.utc)
+
+
+def test_window_fully_occupied_across_multiple_days_raises_no_available_slot(monkeypatch, tmp_path):
+    """A frozen window spanning two days, both already occupied, has nothing
+    left to offer and must raise the same "no available slot" error.
+    """
+    utc_now = datetime(2026, 8, 3, 8, 0, 0, tzinfo=timezone.utc)  # Monday, before the window
+    client = _make_client(
+        monkeypatch,
+        tmp_path,
+        utc_now,
+        scheduled_slots=[
+            "2026-08-04T09:00:00+00:00",  # Tuesday
+            "2026-08-05T09:00:00+00:00",  # Wednesday
+        ],
+    )
+    window = (
+        datetime(2026, 8, 4, 9, 0, 0, tzinfo=timezone.utc),  # Tuesday
+        datetime(2026, 8, 6, 9, 0, 0, tzinfo=timezone.utc),  # Thursday (exclusive)
+    )
+
+    with pytest.raises(
+        ClientError, match="No available schedule slot inside the frozen scheduling window"
+    ):
+        client.find_next_schedule_slot(window)

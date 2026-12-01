@@ -137,7 +137,8 @@ interval. The lower bound is inclusive; the upper bound is exclusive:
 ata-blog notion-page publish PAGE_ID --auto-schedule --schedule-after 2026-09-08T20:00:00Z --schedule-before 2026-09-15T20:00:00Z
 ```
 
-The scheduler keeps the weekday, daily-capacity, and four-hour spacing rules.
+The scheduler keeps the weekday, one-post-per-America/Chicago-calendar-day,
+and four-hour spacing rules.
 It holds one lock across reading occupied slots (the Notion pages in status
 `Scheduled`), picking the slot, and the Notion write. If no slot fits, it
 raises an error and writes nothing. Both bounds also validate an explicit

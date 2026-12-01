@@ -1150,7 +1150,7 @@ class AtaBlogClient:
     ) -> str:
         """
         Find next available publication slot respecting:
-        - Max 2 posts per weekday
+        - Max 1 post per America/Chicago calendar day
         - 4+ hour gap between posts
         - No weekends (roll to Monday)
         - Posts scheduled between 9am-5pm UTC only
@@ -1158,9 +1158,13 @@ class AtaBlogClient:
         Takes no lock and writes nothing: _schedule_article holds the schedule
         lock across this read, the pick, and the Notion write.
 
-        All arithmetic here is in UTC. The host machine's local timezone is
-        never read: schedule slots are unambiguous UTC, so "now" must be true
-        UTC now, not this process's local wall-clock time.
+        Candidate math (now, window bounds, weekend/window rollovers) is all
+        done in UTC. The host machine's local timezone is never read: schedule
+        slots are unambiguous UTC, so "now" must be true UTC now, not this
+        process's local wall-clock time. The one exception is day occupancy:
+        that comparison converts each UTC instant to its STATIC_SITE_TIME_ZONE
+        (America/Chicago) calendar date, because the one-post-per-day rule is
+        a Chicago-calendar-day rule, not a UTC-calendar-day rule.
 
         Returns:
             ISO 8601 UTC datetime string with an explicit +00:00 offset
@@ -1196,9 +1200,17 @@ class AtaBlogClient:
                 candidate = self._next_window_start(candidate)
                 continue
 
-            # Count posts on same day
-            same_day = [t for t in occupied_times if t.date() == candidate.date()]
-            if len(same_day) >= 2:
+            # One Scheduled post per America/Chicago calendar day. Compare
+            # Chicago dates, not UTC dates: a slot such as
+            # 2026-08-05T03:00:00+00:00 is still 2026-08-04 in America/Chicago
+            # (CDT, UTC-5), so comparing UTC dates would under-count
+            # occupancy across the UTC/Chicago day boundary.
+            candidate_chicago_date = candidate.astimezone(ZoneInfo(STATIC_SITE_TIME_ZONE)).date()
+            day_is_occupied = any(
+                t.astimezone(ZoneInfo(STATIC_SITE_TIME_ZONE)).date() == candidate_chicago_date
+                for t in occupied_times
+            )
+            if day_is_occupied:
                 candidate = (candidate + timedelta(days=1)).replace(
                     hour=self._SCHEDULE_WINDOW_START_HOUR, minute=0, second=0, microsecond=0
                 )
