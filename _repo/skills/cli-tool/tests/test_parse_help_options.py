@@ -95,6 +95,30 @@ def test_parse_help_options_lowercase_angle_metavars():
     assert options[3]["default"] == "0.75"
 
 
+def test_parse_help_options_angle_metavar_without_help_takes_value():
+    # Live coursecraft "labs update" rows: options declared without help text
+    # render as a bare metavar and must not be read as boolean switches.
+    section = (
+        "--manifest                   <file>\n"
+        "--name                       <str>\n"
+        "--order                      <int>\n"
+        "--learner-minutes            <float>\n"
+        "--properties  -p             <list[str]>\n"
+        "--complete-validation        <bool>\n"
+    )
+
+    options = cli_test_utils.parse_help_options(section)
+
+    assert [option["type"] for option in options] == [
+        "file", "TEXT", "INTEGER", "FLOAT", "list[str]", "bool",
+    ]
+    assert all(option["help"] == "" for option in options)
+    assert [option.get("takes_value") for option in options] == [
+        None, None, None, None, None, False,
+    ]
+    assert options[4]["short"] == "-p"
+
+
 def test_parse_help_options_single_boolean_flag_unaffected():
     section = "--verbose   -v   Enable verbose output\n"
 

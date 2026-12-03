@@ -453,7 +453,9 @@ def parse_help_options(section_text: str) -> List[Dict]:
                 short_flag = secondary_match.group(2)
             rest = secondary_match.group(3).strip()
 
-        metavar_match = re.match(r"^<([^<>]+)>\s+(.*)", rest)
+        # The help column is optional: an option declared without help renders
+        # as a bare metavar ("--manifest   <file>"), which still takes a value.
+        metavar_match = re.match(r"^<([^<>]+)>(?:\s+(.*))?$", rest)
         # A constrained numeric parameter whose metavar is not angle-wrapped
         # renders as "<TYPE> RANGE [<constraint>]" -- the live facebook
         # ("INTEGER RANGE [1<=x<=50]") and google ("INTEGER RANGE [x>=1]")
@@ -463,7 +465,7 @@ def parse_help_options(section_text: str) -> List[Dict]:
         type_match = re.match(r"^([A-Z][A-Z_0-9]+)(?:\s+RANGE(?=\s*\[))?\s+(.*)", rest)
         if metavar_match:
             opt_type = _normalize_help_metavar(metavar_match.group(1))
-            help_text = metavar_match.group(2).strip()
+            help_text = (metavar_match.group(2) or "").strip()
         elif type_match:
             opt_type = _normalize_help_metavar(type_match.group(1))
             help_text = type_match.group(2).strip()
