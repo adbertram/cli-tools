@@ -1,7 +1,7 @@
 {
   "tool": "reach-cat",
   "description": "CLI interface for reach-cat",
-  "discovered_at": "2026-10-16T11:51:10Z",
+  "discovered_at": "2026-12-03T19:36:18Z",
   "total_commands": 16,
   "global_options": [],
   "commands": {
@@ -16,10 +16,9 @@
           "options": [
             {
               "name": "--profile",
-              "type": "bool",
+              "type": "TEXT",
               "required": false,
-              "help": "<str>",
-              "takes_value": false
+              "help": ""
             },
             {
               "name": "--table",

@@ -1,7 +1,7 @@
 {
   "tool": "notion",
   "description": "CLI interface for Notion API with database query filtering",
-  "discovered_at": "2026-10-07T22:13:57Z",
+  "discovered_at": "2026-12-03T19:35:17Z",
   "total_commands": 88,
   "global_options": [
     {
@@ -182,10 +182,9 @@
           "options": [
             {
               "name": "--name",
-              "type": "bool",
+              "type": "TEXT",
               "required": false,
-              "help": "<str>",
-              "takes_value": false
+              "help": ""
             },
             {
               "name": "--query-file",
@@ -202,19 +201,17 @@
             },
             {
               "name": "--limit",
-              "type": "bool",
+              "type": "INTEGER",
               "required": false,
-              "help": "<int>",
-              "short": "-l",
-              "takes_value": false
+              "help": "",
+              "short": "-l"
             },
             {
               "name": "--properties",
-              "type": "bool",
+              "type": "TEXT",
               "required": false,
-              "help": "<str>",
-              "short": "-p",
-              "takes_value": false
+              "help": "",
+              "short": "-p"
             },
             {
               "name": "--table",
@@ -251,10 +248,9 @@
           "options": [
             {
               "name": "--cursor",
-              "type": "bool",
+              "type": "TEXT",
               "required": false,
-              "help": "<str>",
-              "takes_value": false
+              "help": ""
             },
             {
               "name": "--table",
@@ -369,10 +365,9 @@
           "options": [
             {
               "name": "--start-cursor",
-              "type": "bool",
+              "type": "TEXT",
               "required": false,
-              "help": "<str>",
-              "takes_value": false
+              "help": ""
             },
             {
               "name": "--table",
@@ -416,19 +411,17 @@
             },
             {
               "name": "--limit",
-              "type": "bool",
+              "type": "INTEGER",
               "required": false,
-              "help": "<int>",
-              "short": "-l",
-              "takes_value": false
+              "help": "",
+              "short": "-l"
             },
             {
               "name": "--properties",
-              "type": "bool",
+              "type": "TEXT",
               "required": false,
-              "help": "<str>",
-              "short": "-p",
-              "takes_value": false
+              "help": "",
+              "short": "-p"
             },
             {
               "name": "--table",
@@ -626,17 +619,15 @@
           "options": [
             {
               "name": "--start-time",
-              "type": "bool",
+              "type": "INTEGER",
               "required": false,
-              "help": "<int>",
-              "takes_value": false
+              "help": ""
             },
             {
               "name": "--end-time",
-              "type": "bool",
+              "type": "INTEGER",
               "required": false,
-              "help": "<int>",
-              "takes_value": false
+              "help": ""
             },
             {
               "name": "--table",
@@ -726,10 +717,9 @@
               "options": [
                 {
                   "name": "--event-id",
-                  "type": "bool",
+                  "type": "TEXT",
                   "required": false,
-                  "help": "<str>",
-                  "takes_value": false
+                  "help": ""
                 },
                 {
                   "name": "--table",
@@ -773,19 +763,17 @@
                 },
                 {
                   "name": "--limit",
-                  "type": "bool",
+                  "type": "INTEGER",
                   "required": false,
-                  "help": "<int>",
-                  "short": "-l",
-                  "takes_value": false
+                  "help": "",
+                  "short": "-l"
                 },
                 {
                   "name": "--properties",
-                  "type": "bool",
+                  "type": "TEXT",
                   "required": false,
-                  "help": "<str>",
-                  "short": "-p",
-                  "takes_value": false
+                  "help": "",
+                  "short": "-p"
                 },
                 {
                   "name": "--table",
@@ -849,19 +837,17 @@
                 },
                 {
                   "name": "--limit",
-                  "type": "bool",
+                  "type": "INTEGER",
                   "required": false,
-                  "help": "<int>",
-                  "short": "-l",
-                  "takes_value": false
+                  "help": "",
+                  "short": "-l"
                 },
                 {
                   "name": "--properties",
-                  "type": "bool",
+                  "type": "TEXT",
                   "required": false,
-                  "help": "<str>",
-                  "short": "-p",
-                  "takes_value": false
+                  "help": "",
+                  "short": "-p"
                 },
                 {
                   "name": "--table",

@@ -1,7 +1,7 @@
 {
   "tool": "whop",
   "description": "CLI interface for whop",
-  "discovered_at": "2026-10-16T02:52:34Z",
+  "discovered_at": "2026-12-03T19:35:59Z",
   "total_commands": 38,
   "global_options": [],
   "commands": {
@@ -1186,10 +1186,9 @@
             },
             {
               "name": "--requirements-digest",
-              "type": "bool",
+              "type": "TEXT",
               "required": false,
-              "help": "<str>",
-              "takes_value": false
+              "help": ""
             },
             {
               "name": "--table",

@@ -1,7 +1,7 @@
 {
   "tool": "weekly",
   "description": "CLI interface for weekly",
-  "discovered_at": "2026-11-03T17:43:13Z",
+  "discovered_at": "2026-12-03T19:35:33Z",
   "total_commands": 37,
   "global_options": [],
   "commands": {
@@ -23,10 +23,9 @@
           "options": [
             {
               "name": "--profile",
-              "type": "bool",
+              "type": "TEXT",
               "required": false,
-              "help": "<str>",
-              "takes_value": false
+              "help": ""
             }
           ]
         },
@@ -50,10 +49,9 @@
             },
             {
               "name": "--profile",
-              "type": "bool",
+              "type": "TEXT",
               "required": false,
-              "help": "<str>",
-              "takes_value": false
+              "help": ""
             }
           ]
         },
@@ -260,10 +258,9 @@
           "options": [
             {
               "name": "--profile",
-              "type": "bool",
+              "type": "TEXT",
               "required": false,
-              "help": "<str>",
-              "takes_value": false
+              "help": ""
             }
           ]
         },
@@ -337,11 +334,10 @@
           "options": [
             {
               "name": "--properties",
-              "type": "bool",
+              "type": "TEXT",
               "required": false,
-              "help": "<str>",
-              "short": "-p",
-              "takes_value": false
+              "help": "",
+              "short": "-p"
             },
             {
               "name": "--table",
@@ -353,10 +349,9 @@
             },
             {
               "name": "--profile",
-              "type": "bool",
+              "type": "TEXT",
               "required": false,
-              "help": "<str>",
-              "takes_value": false
+              "help": ""
             }
           ]
         },
@@ -395,10 +390,9 @@
             },
             {
               "name": "--profile",
-              "type": "bool",
+              "type": "TEXT",
               "required": false,
-              "help": "<str>",
-              "takes_value": false
+              "help": ""
             }
           ]
         }
@@ -595,10 +589,9 @@
             },
             {
               "name": "--profile",
-              "type": "bool",
+              "type": "TEXT",
               "required": false,
-              "help": "<str>",
-              "takes_value": false
+              "help": ""
             }
           ]
         }
@@ -660,10 +653,9 @@
             },
             {
               "name": "--profile",
-              "type": "bool",
+              "type": "TEXT",
               "required": false,
-              "help": "<str>",
-              "takes_value": false
+              "help": ""
             }
           ]
         },
@@ -680,11 +672,10 @@
           "options": [
             {
               "name": "--properties",
-              "type": "bool",
+              "type": "TEXT",
               "required": false,
-              "help": "<str>",
-              "short": "-p",
-              "takes_value": false
+              "help": "",
+              "short": "-p"
             },
             {
               "name": "--table",
@@ -696,10 +687,9 @@
             },
             {
               "name": "--profile",
-              "type": "bool",
+              "type": "TEXT",
               "required": false,
-              "help": "<str>",
-              "takes_value": false
+              "help": ""
             }
           ]
         },
@@ -723,11 +713,10 @@
             },
             {
               "name": "--properties",
-              "type": "bool",
+              "type": "TEXT",
               "required": false,
-              "help": "<str>",
-              "short": "-p",
-              "takes_value": false
+              "help": "",
+              "short": "-p"
             },
             {
               "name": "--table",
@@ -739,10 +728,9 @@
             },
             {
               "name": "--profile",
-              "type": "bool",
+              "type": "TEXT",
               "required": false,
-              "help": "<str>",
-              "takes_value": false
+              "help": ""
             }
           ]
         }
@@ -815,10 +803,9 @@
             },
             {
               "name": "--profile",
-              "type": "bool",
+              "type": "TEXT",
               "required": false,
-              "help": "<str>",
-              "takes_value": false
+              "help": ""
             }
           ]
         },
@@ -835,11 +822,10 @@
           "options": [
             {
               "name": "--properties",
-              "type": "bool",
+              "type": "TEXT",
               "required": false,
-              "help": "<str>",
-              "short": "-p",
-              "takes_value": false
+              "help": "",
+              "short": "-p"
             },
             {
               "name": "--table",
@@ -851,10 +837,9 @@
             },
             {
               "name": "--profile",
-              "type": "bool",
+              "type": "TEXT",
               "required": false,
-              "help": "<str>",
-              "takes_value": false
+              "help": ""
             }
           ]
         },
@@ -878,11 +863,10 @@
             },
             {
               "name": "--properties",
-              "type": "bool",
+              "type": "TEXT",
               "required": false,
-              "help": "<str>",
-              "short": "-p",
-              "takes_value": false
+              "help": "",
+              "short": "-p"
             },
             {
               "name": "--table",
@@ -894,10 +878,9 @@
             },
             {
               "name": "--profile",
-              "type": "bool",
+              "type": "TEXT",
               "required": false,
-              "help": "<str>",
-              "takes_value": false
+              "help": ""
             }
           ]
         }
@@ -946,10 +929,9 @@
             },
             {
               "name": "--profile",
-              "type": "bool",
+              "type": "TEXT",
               "required": false,
-              "help": "<str>",
-              "takes_value": false
+              "help": ""
             }
           ]
         },
@@ -973,10 +955,9 @@
             },
             {
               "name": "--timezone-offset",
-              "type": "bool",
+              "type": "INTEGER",
               "required": false,
-              "help": "<int>",
-              "takes_value": false
+              "help": ""
             },
             {
               "name": "--properties",
@@ -995,10 +976,9 @@
             },
             {
               "name": "--profile",
-              "type": "bool",
+              "type": "TEXT",
               "required": false,
-              "help": "<str>",
-              "takes_value": false
+              "help": ""
             }
           ]
         },
@@ -1030,10 +1010,9 @@
             },
             {
               "name": "--profile",
-              "type": "bool",
+              "type": "TEXT",
               "required": false,
-              "help": "<str>",
-              "takes_value": false
+              "help": ""
             }
           ]
         },
@@ -1092,10 +1071,9 @@
             },
             {
               "name": "--profile",
-              "type": "bool",
+              "type": "TEXT",
               "required": false,
-              "help": "<str>",
-              "takes_value": false
+              "help": ""
             }
           ]
         },
@@ -1171,10 +1149,9 @@
             },
             {
               "name": "--profile",
-              "type": "bool",
+              "type": "TEXT",
               "required": false,
-              "help": "<str>",
-              "takes_value": false
+              "help": ""
             }
           ]
         }
@@ -1224,10 +1201,9 @@
             },
             {
               "name": "--profile",
-              "type": "bool",
+              "type": "TEXT",
               "required": false,
-              "help": "<str>",
-              "takes_value": false
+              "help": ""
             }
           ]
         },
@@ -1267,10 +1243,9 @@
             },
             {
               "name": "--profile",
-              "type": "bool",
+              "type": "TEXT",
               "required": false,
-              "help": "<str>",
-              "takes_value": false
+              "help": ""
             }
           ]
         },
@@ -1287,11 +1262,10 @@
           "options": [
             {
               "name": "--properties",
-              "type": "bool",
+              "type": "TEXT",
               "required": false,
-              "help": "<str>",
-              "short": "-p",
-              "takes_value": false
+              "help": "",
+              "short": "-p"
             },
             {
               "name": "--table",
@@ -1303,10 +1277,9 @@
             },
             {
               "name": "--profile",
-              "type": "bool",
+              "type": "TEXT",
               "required": false,
-              "help": "<str>",
-              "takes_value": false
+              "help": ""
             }
           ]
         },
@@ -1330,11 +1303,10 @@
             },
             {
               "name": "--properties",
-              "type": "bool",
+              "type": "TEXT",
               "required": false,
-              "help": "<str>",
-              "short": "-p",
-              "takes_value": false
+              "help": "",
+              "short": "-p"
             },
             {
               "name": "--table",
@@ -1346,10 +1318,9 @@
             },
             {
               "name": "--profile",
-              "type": "bool",
+              "type": "TEXT",
               "required": false,
-              "help": "<str>",
-              "takes_value": false
+              "help": ""
             }
           ]
         }

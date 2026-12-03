@@ -1,7 +1,7 @@
 {
   "tool": "promote-fun",
   "description": "CLI interface for promote-fun",
-  "discovered_at": "2026-10-16T12:11:19Z",
+  "discovered_at": "2026-12-03T19:36:10Z",
   "total_commands": 20,
   "global_options": [],
   "commands": {
@@ -16,10 +16,9 @@
           "options": [
             {
               "name": "--profile",
-              "type": "bool",
+              "type": "TEXT",
               "required": false,
-              "help": "<str>",
-              "takes_value": false
+              "help": ""
             },
             {
               "name": "--table",
@@ -447,10 +446,9 @@
             },
             {
               "name": "--profile",
-              "type": "bool",
+              "type": "TEXT",
               "required": false,
-              "help": "<str>",
-              "takes_value": false
+              "help": ""
             }
           ]
         },
@@ -475,11 +473,10 @@
             },
             {
               "name": "--properties",
-              "type": "bool",
+              "type": "TEXT",
               "required": false,
-              "help": "<str>",
-              "short": "-p",
-              "takes_value": false
+              "help": "",
+              "short": "-p"
             },
             {
               "name": "--table",
@@ -491,10 +488,9 @@
             },
             {
               "name": "--profile",
-              "type": "bool",
+              "type": "TEXT",
               "required": false,
-              "help": "<str>",
-              "takes_value": false
+              "help": ""
             }
           ]
         },
@@ -511,10 +507,9 @@
           "options": [
             {
               "name": "--profile",
-              "type": "bool",
+              "type": "TEXT",
               "required": false,
-              "help": "<str>",
-              "takes_value": false
+              "help": ""
             }
           ]
         },
@@ -531,10 +526,9 @@
           "options": [
             {
               "name": "--profile",
-              "type": "bool",
+              "type": "TEXT",
               "required": false,
-              "help": "<str>",
-              "takes_value": false
+              "help": ""
             }
           ]
         }

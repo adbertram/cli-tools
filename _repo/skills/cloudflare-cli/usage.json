@@ -1,7 +1,7 @@
 {
   "tool": "cloudflare",
   "description": "CLI interface for Cloudflare API",
-  "discovered_at": "2026-11-24T14:06:33Z",
+  "discovered_at": "2026-12-03T19:37:11Z",
   "total_commands": 88,
   "global_options": [
     {
@@ -3338,11 +3338,10 @@
                 },
                 {
                   "name": "--properties",
-                  "type": "bool",
+                  "type": "TEXT",
                   "required": false,
-                  "help": "<str>",
-                  "short": "-p",
-                  "takes_value": false
+                  "help": "",
+                  "short": "-p"
                 },
                 {
                   "name": "--jurisdiction",
@@ -3386,11 +3385,10 @@
                 },
                 {
                   "name": "--properties",
-                  "type": "bool",
+                  "type": "TEXT",
                   "required": false,
-                  "help": "<str>",
-                  "short": "-p",
-                  "takes_value": false
+                  "help": "",
+                  "short": "-p"
                 },
                 {
                   "name": "--jurisdiction",
@@ -3436,19 +3434,17 @@
                 },
                 {
                   "name": "--filter",
-                  "type": "bool",
+                  "type": "TEXT",
                   "required": false,
-                  "help": "<str>",
-                  "short": "-f",
-                  "takes_value": false
+                  "help": "",
+                  "short": "-f"
                 },
                 {
                   "name": "--properties",
-                  "type": "bool",
+                  "type": "TEXT",
                   "required": false,
-                  "help": "<str>",
-                  "short": "-p",
-                  "takes_value": false
+                  "help": "",
+                  "short": "-p"
                 },
                 {
                   "name": "--jurisdiction",
@@ -3550,11 +3546,10 @@
                 },
                 {
                   "name": "--properties",
-                  "type": "bool",
+                  "type": "TEXT",
                   "required": false,
-                  "help": "<str>",
-                  "short": "-p",
-                  "takes_value": false
+                  "help": "",
+                  "short": "-p"
                 },
                 {
                   "name": "--jurisdiction",
@@ -3604,11 +3599,10 @@
                 },
                 {
                   "name": "--properties",
-                  "type": "bool",
+                  "type": "TEXT",
                   "required": false,
-                  "help": "<str>",
-                  "short": "-p",
-                  "takes_value": false
+                  "help": "",
+                  "short": "-p"
                 },
                 {
                   "name": "--profile",
@@ -3637,10 +3631,9 @@
               "options": [
                 {
                   "name": "--prefix",
-                  "type": "bool",
+                  "type": "TEXT",
                   "required": false,
-                  "help": "<str>",
-                  "takes_value": false
+                  "help": ""
                 },
                 {
                   "name": "--table",
@@ -3660,19 +3653,17 @@
                 },
                 {
                   "name": "--filter",
-                  "type": "bool",
+                  "type": "TEXT",
                   "required": false,
-                  "help": "<str>",
-                  "short": "-f",
-                  "takes_value": false
+                  "help": "",
+                  "short": "-f"
                 },
                 {
                   "name": "--properties",
-                  "type": "bool",
+                  "type": "TEXT",
                   "required": false,
-                  "help": "<str>",
-                  "short": "-p",
-                  "takes_value": false
+                  "help": "",
+                  "short": "-p"
                 },
                 {
                   "name": "--jurisdiction",
@@ -3720,10 +3711,9 @@
                 },
                 {
                   "name": "--content-type",
-                  "type": "bool",
+                  "type": "TEXT",
                   "required": false,
-                  "help": "<str>",
-                  "takes_value": false
+                  "help": ""
                 },
                 {
                   "name": "--jurisdiction",
@@ -3771,10 +3761,9 @@
                 },
                 {
                   "name": "--content-type",
-                  "type": "bool",
+                  "type": "TEXT",
                   "required": false,
-                  "help": "<str>",
-                  "takes_value": false
+                  "help": ""
                 },
                 {
                   "name": "--profile",

@@ -1,7 +1,7 @@
 {
   "tool": "ntfy-cli",
   "description": "CLI interface for ntfy-cli",
-  "discovered_at": "2026-09-30T15:15:42Z",
+  "discovered_at": "2026-12-03T19:37:41Z",
   "total_commands": 23,
   "global_options": [],
   "commands": {
@@ -35,19 +35,17 @@
           "options": [
             {
               "name": "--config",
-              "type": "bool",
+              "type": "TEXT",
               "required": false,
-              "help": "<str>",
-              "short": "-c",
-              "takes_value": false
+              "help": "",
+              "short": "-c"
             },
             {
               "name": "--since",
-              "type": "bool",
+              "type": "TEXT",
               "required": false,
-              "help": "<str>",
-              "short": "-s",
-              "takes_value": false
+              "help": "",
+              "short": "-s"
             },
             {
               "name": "--scheduled",
@@ -59,19 +57,17 @@
             },
             {
               "name": "--user",
-              "type": "bool",
+              "type": "TEXT",
               "required": false,
-              "help": "<str>",
-              "short": "-u",
-              "takes_value": false
+              "help": "",
+              "short": "-u"
             },
             {
               "name": "--token",
-              "type": "bool",
+              "type": "TEXT",
               "required": false,
-              "help": "<str>",
-              "short": "-k",
-              "takes_value": false
+              "help": "",
+              "short": "-k"
             },
             {
               "name": "--limit",
@@ -110,11 +106,10 @@
           "options": [
             {
               "name": "--config",
-              "type": "bool",
+              "type": "TEXT",
               "required": false,
-              "help": "<str>",
-              "short": "-c",
-              "takes_value": false
+              "help": "",
+              "short": "-c"
             },
             {
               "name": "--message",
@@ -125,129 +120,113 @@
             },
             {
               "name": "--title",
-              "type": "bool",
+              "type": "TEXT",
               "required": false,
-              "help": "<str>",
-              "short": "-t",
-              "takes_value": false
+              "help": "",
+              "short": "-t"
             },
             {
               "name": "--priority",
-              "type": "bool",
+              "type": "TEXT",
               "required": false,
-              "help": "<str>",
-              "short": "-p",
-              "takes_value": false
+              "help": "",
+              "short": "-p"
             },
             {
               "name": "--tags",
-              "type": "bool",
+              "type": "TEXT",
               "required": false,
-              "help": "<str>",
-              "short": "-T",
-              "takes_value": false
+              "help": "",
+              "short": "-T"
             },
             {
               "name": "--delay",
-              "type": "bool",
+              "type": "TEXT",
               "required": false,
-              "help": "<str>",
-              "short": "-D",
-              "takes_value": false
+              "help": "",
+              "short": "-D"
             },
             {
               "name": "--click",
-              "type": "bool",
+              "type": "TEXT",
               "required": false,
-              "help": "<str>",
-              "short": "-U",
-              "takes_value": false
+              "help": "",
+              "short": "-U"
             },
             {
               "name": "--icon",
-              "type": "bool",
+              "type": "TEXT",
               "required": false,
-              "help": "<str>",
-              "short": "-i",
-              "takes_value": false
+              "help": "",
+              "short": "-i"
             },
             {
               "name": "--actions",
-              "type": "bool",
+              "type": "TEXT",
               "required": false,
-              "help": "<str>",
-              "short": "-A",
-              "takes_value": false
+              "help": "",
+              "short": "-A"
             },
             {
               "name": "--attach",
-              "type": "bool",
+              "type": "TEXT",
               "required": false,
-              "help": "<str>",
-              "short": "-a",
-              "takes_value": false
+              "help": "",
+              "short": "-a"
             },
             {
               "name": "--template",
-              "type": "bool",
+              "type": "TEXT",
               "required": false,
-              "help": "<str>",
-              "takes_value": false
+              "help": ""
             },
             {
               "name": "--filename",
-              "type": "bool",
+              "type": "TEXT",
               "required": false,
-              "help": "<str>",
-              "short": "-n",
-              "takes_value": false
+              "help": "",
+              "short": "-n"
             },
             {
               "name": "--sequence-id",
-              "type": "bool",
+              "type": "TEXT",
               "required": false,
-              "help": "<str>",
-              "short": "-S",
-              "takes_value": false
+              "help": "",
+              "short": "-S"
             },
             {
               "name": "--file",
-              "type": "bool",
+              "type": "TEXT",
               "required": false,
-              "help": "<str>",
-              "short": "-f",
-              "takes_value": false
+              "help": "",
+              "short": "-f"
             },
             {
               "name": "--email",
-              "type": "bool",
+              "type": "TEXT",
               "required": false,
-              "help": "<str>",
-              "short": "-e",
-              "takes_value": false
+              "help": "",
+              "short": "-e"
             },
             {
               "name": "--user",
-              "type": "bool",
+              "type": "TEXT",
               "required": false,
-              "help": "<str>",
-              "short": "-u",
-              "takes_value": false
+              "help": "",
+              "short": "-u"
             },
             {
               "name": "--token",
-              "type": "bool",
+              "type": "TEXT",
               "required": false,
-              "help": "<str>",
-              "short": "-k",
-              "takes_value": false
+              "help": "",
+              "short": "-k"
             },
             {
               "name": "--wait-pid",
-              "type": "bool",
+              "type": "INTEGER",
               "required": false,
-              "help": "<int>",
-              "takes_value": false
+              "help": ""
             },
             {
               "name": "--no-cache",
@@ -288,19 +267,17 @@
           "options": [
             {
               "name": "--config",
-              "type": "bool",
+              "type": "TEXT",
               "required": false,
-              "help": "<str>",
-              "short": "-c",
-              "takes_value": false
+              "help": "",
+              "short": "-c"
             },
             {
               "name": "--since",
-              "type": "bool",
+              "type": "TEXT",
               "required": false,
-              "help": "<str>",
-              "short": "-s",
-              "takes_value": false
+              "help": "",
+              "short": "-s"
             },
             {
               "name": "--scheduled",
@@ -312,19 +289,17 @@
             },
             {
               "name": "--user",
-              "type": "bool",
+              "type": "TEXT",
               "required": false,
-              "help": "<str>",
-              "short": "-u",
-              "takes_value": false
+              "help": "",
+              "short": "-u"
             },
             {
               "name": "--token",
-              "type": "bool",
+              "type": "TEXT",
               "required": false,
-              "help": "<str>",
-              "short": "-k",
-              "takes_value": false
+              "help": "",
+              "short": "-k"
             }
           ]
         },
@@ -334,11 +309,10 @@
           "options": [
             {
               "name": "--config",
-              "type": "bool",
+              "type": "TEXT",
               "required": false,
-              "help": "<str>",
-              "short": "-c",
-              "takes_value": false
+              "help": "",
+              "short": "-c"
             }
           ]
         },
@@ -408,11 +382,10 @@
                 },
                 {
                   "name": "--properties",
-                  "type": "bool",
+                  "type": "TEXT",
                   "required": false,
-                  "help": "<str>",
-                  "short": "-p",
-                  "takes_value": false
+                  "help": "",
+                  "short": "-p"
                 },
                 {
                   "name": "--table",
@@ -430,17 +403,15 @@
               "options": [
                 {
                   "name": "--username",
-                  "type": "bool",
+                  "type": "TEXT",
                   "required": false,
-                  "help": "<str>",
-                  "takes_value": false
+                  "help": ""
                 },
                 {
                   "name": "--topic",
-                  "type": "bool",
+                  "type": "TEXT",
                   "required": false,
-                  "help": "<str>",
-                  "takes_value": false
+                  "help": ""
                 },
                 {
                   "name": "--force",
@@ -510,17 +481,15 @@
               "options": [
                 {
                   "name": "--expires",
-                  "type": "bool",
+                  "type": "TEXT",
                   "required": false,
-                  "help": "<str>",
-                  "takes_value": false
+                  "help": ""
                 },
                 {
                   "name": "--label",
-                  "type": "bool",
+                  "type": "TEXT",
                   "required": false,
-                  "help": "<str>",
-                  "takes_value": false
+                  "help": ""
                 },
                 {
                   "name": "--force",
@@ -591,10 +560,9 @@
               "options": [
                 {
                   "name": "--username",
-                  "type": "bool",
+                  "type": "TEXT",
                   "required": false,
-                  "help": "<str>",
-                  "takes_value": false
+                  "help": ""
                 },
                 {
                   "name": "--limit",
@@ -613,11 +581,10 @@
                 },
                 {
                   "name": "--properties",
-                  "type": "bool",
+                  "type": "TEXT",
                   "required": false,
-                  "help": "<str>",
-                  "short": "-p",
-                  "takes_value": false
+                  "help": "",
+                  "short": "-p"
                 },
                 {
                   "name": "--table",
@@ -649,10 +616,9 @@
               "options": [
                 {
                   "name": "--role",
-                  "type": "bool",
+                  "type": "TEXT",
                   "required": false,
-                  "help": "<str>",
-                  "takes_value": false
+                  "help": ""
                 }
               ]
             },
@@ -719,11 +685,10 @@
                 },
                 {
                   "name": "--properties",
-                  "type": "bool",
+                  "type": "TEXT",
                   "required": false,
-                  "help": "<str>",
-                  "short": "-p",
-                  "takes_value": false
+                  "help": "",
+                  "short": "-p"
                 },
                 {
                   "name": "--table",

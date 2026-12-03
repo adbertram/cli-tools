@@ -1,7 +1,7 @@
 {
   "tool": "x",
   "description": "CLI interface for X API",
-  "discovered_at": "2026-10-08T00:20:17Z",
+  "discovered_at": "2026-12-03T19:37:25Z",
   "total_commands": 35,
   "global_options": [
     {
@@ -115,24 +115,21 @@
             },
             {
               "name": "--campaign-ids",
-              "type": "bool",
+              "type": "TEXT",
               "required": false,
-              "help": "<str>",
-              "takes_value": false
+              "help": ""
             },
             {
               "name": "--funding-instrument-ids",
-              "type": "bool",
+              "type": "TEXT",
               "required": false,
-              "help": "<str>",
-              "takes_value": false
+              "help": ""
             },
             {
               "name": "--line-item-ids",
-              "type": "bool",
+              "type": "TEXT",
               "required": false,
-              "help": "<str>",
-              "takes_value": false
+              "help": ""
             },
             {
               "name": "--profile",
@@ -469,17 +466,15 @@
             },
             {
               "name": "--since-id",
-              "type": "bool",
+              "type": "TEXT",
               "required": false,
-              "help": "<str>",
-              "takes_value": false
+              "help": ""
             },
             {
               "name": "--until-id",
-              "type": "bool",
+              "type": "TEXT",
               "required": false,
-              "help": "<str>",
-              "takes_value": false
+              "help": ""
             },
             {
               "name": "--profile",
