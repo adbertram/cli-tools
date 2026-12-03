@@ -86,6 +86,60 @@ gemini-api chat new "What is in this image?" --file photo.jpg
 gemini-api chat new "Summarize this document" -f report.pdf
 ```
 
+### Recoverable Background Chat
+
+Use this path for audio listening and other long model requests. `start` returns
+without waiting for completion; `status` retrieves that same interaction only.
+
+```bash
+gemini-api chat start "Listen to the complete audio and judge its quality" \
+  --file narration.flac --receipt /absolute/path/listener.json
+gemini-api chat status --receipt /absolute/path/listener.json
+
+# Reuse an existing upload explicitly, without uploading bytes again
+gemini-api chat start "Describe this audio" --file-name files/abc123 \
+  --receipt /absolute/path/another-listener.json
+```
+
+The default background model is `gemini-4-neon`. Both commands emit JSON
+(`--table` is available); `status` includes `status`, `interaction_id` and
+`response`. Repeat status reads until the provider reports a terminal state.
+The caller controls its total polling deadline. Each HTTP call is bounded to
+30 seconds and performs no automatic retries. These commands require
+`google-genai >= 3.7.0`.
+
+`--receipt` must name a new file in an existing directory. The CLI exclusively
+creates it before side effects and refuses to overwrite it. It saves the local
+file fingerprint, then provider file identity before generation, then the
+interaction ID and provider response before returning. Keep this file durable
+and use the same authentication profile for status reads. `--file` and
+`--file-name` are mutually exclusive. An attachment is checked with bounded read-only polling (up to 60 seconds)
+before submission. If processing is interrupted or that wait expires, resume
+the retained upload with the exact original prompt:
+
+```bash
+gemini-api chat resume "Listen to the complete audio and judge its quality" \
+  --receipt /absolute/path/listener.json
+```
+
+Resume accepts only `file_processing` or `file_ready` receipts with no
+interaction ID, validates the prompt hash, and uses the saved model/options.
+It never uploads. A sidecar `.lock` file fences overlapping callers. Leave it
+beside the receipt; it contains no credentials and OS locks release on exit.
+
+An interruption during upload or create can leave `upload_outcome_unknown` or
+`submission_outcome_unknown` without an interaction ID. That state is deliberately
+not replayable. Do not rerun start or create a replacement receipt for the same
+request. Recover the exact result or definitive outcome from retained provider
+logs or provider support. The API exposes no client idempotency key or list of
+interactions to close that response-loss window. A file URI permits another
+request to reuse bytes; it does not recover a prior generation. These commands
+cannot retroactively recover an interrupted synchronous `chat new` call.
+
+Provider references: [background execution](https://ai.google.dev/gemini-api/docs/background-execution),
+[audio input](https://ai.google.dev/gemini-api/docs/audio),
+[retained request logs](https://ai.google.dev/gemini-api/docs/logs-datasets).
+
 ### Image Generation
 
 Generates images with the Nano Banana models through `generateContent`.

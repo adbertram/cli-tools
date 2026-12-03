@@ -1,8 +1,8 @@
 {
   "tool": "gemini",
   "description": "CLI interface for Gemini API",
-  "discovered_at": "2026-10-17T13:18:25Z",
-  "total_commands": 28,
+  "discovered_at": "2026-12-03T07:20:23Z",
+  "total_commands": 31,
   "global_options": [
     {
       "name": "--version",
@@ -178,7 +178,7 @@
                 },
                 {
                   "name": "--filter",
-                  "type": "TEXT",
+                  "type": "list[str]",
                   "required": false,
                   "help": "Filter: field:op:value (e.g., active:eq:True)",
                   "short": "-f"
@@ -350,7 +350,7 @@
       ],
       "commands": {
         "new": {
-          "help": "Start a new chat conversation with a prompt. Example: gemini chat new \"Explain quantum computing in simple terms\" gemini chat new \"What is in this image?\" --file photo.jpg gemini chat new \"Summarize this document\" -f report.pdf --model gemini-3.1-pro-preview",
+          "help": "Start a new chat conversation with a prompt. Example: gemini chat new \"Explain quantum computing in simple terms\" gemini chat new \"What is in this image?\" --file photo.jpg gemini chat new \"Summarize this document\" -f report.pdf --model gemini-4-neon gemini chat new \"Plan a migration\" --thinking-level high gemini chat new \"Classify: ...\" -m gemini-3.5-flash-lite -T 0.2 --thinking-level minimal",
           "usage_instructions": "Send a prompt to Gemini and get a response. PROMPT is required (positional). Attach files with --file/-f (images, PDFs, etc.) for multimodal queries. Use --model/-m to select model (default: gemini-3-pro-preview).",
           "arguments": [
             {
@@ -374,7 +374,146 @@
               "required": false,
               "help": "Model to use",
               "short": "-m",
-              "default": "gemini-3.1-pro-preview"
+              "default": "gemini-4-neon"
+            },
+            {
+              "name": "--temperature",
+              "type": "FLOAT",
+              "required": false,
+              "help": "Sampling temperature. Omit to use the model default. gemini-4-neon and Gemini 3.6+ ignore it",
+              "short": "-T"
+            },
+            {
+              "name": "--thinking-level",
+              "type": "minimal|low|medium|high",
+              "required": false,
+              "help": "Thinking level (thinking_level). Omit to use the model default. Supported levels vary by model, e.g. gemini-4-neon: low|medium|high"
+            },
+            {
+              "name": "--profile",
+              "type": "TEXT",
+              "required": false,
+              "help": "Auth profile name"
+            }
+          ]
+        },
+        "resume": {
+          "help": "Resume retained file processing and submit once, without uploading again.",
+          "arguments": [
+            {
+              "name": "prompt",
+              "type": "TEXT",
+              "required": true,
+              "help": "Exact original prompt, checked against the saved SHA-256"
+            }
+          ],
+          "options": [
+            {
+              "name": "--receipt",
+              "type": "PATH",
+              "required": true,
+              "help": "Known pre-submission receipt; never an unknown outcome"
+            },
+            {
+              "name": "--table",
+              "type": "bool",
+              "required": false,
+              "help": "Display handle as a table",
+              "short": "-t",
+              "takes_value": false
+            },
+            {
+              "name": "--profile",
+              "type": "TEXT",
+              "required": false,
+              "help": "Auth profile name"
+            }
+          ]
+        },
+        "start": {
+          "help": "Start once and return a durable background interaction handle without waiting.",
+          "arguments": [
+            {
+              "name": "prompt",
+              "type": "TEXT",
+              "required": true,
+              "help": "Prompt for a new background interaction"
+            }
+          ],
+          "options": [
+            {
+              "name": "--receipt",
+              "type": "PATH",
+              "required": true,
+              "help": "New durable JSON receipt path; must not exist"
+            },
+            {
+              "name": "--file",
+              "type": "PATH",
+              "required": false,
+              "help": "Local attachment to upload once",
+              "short": "-f"
+            },
+            {
+              "name": "--file-name",
+              "type": "TEXT",
+              "required": false,
+              "help": "Existing Files API name to reuse without uploading"
+            },
+            {
+              "name": "--model",
+              "type": "TEXT",
+              "required": false,
+              "help": "Background-capable model",
+              "short": "-m",
+              "default": "gemini-4-neon"
+            },
+            {
+              "name": "--temperature",
+              "type": "FLOAT",
+              "required": false,
+              "help": "Sampling temperature",
+              "short": "-T"
+            },
+            {
+              "name": "--thinking-level",
+              "type": "minimal|low|medium|high",
+              "required": false,
+              "help": "Thinking level"
+            },
+            {
+              "name": "--table",
+              "type": "bool",
+              "required": false,
+              "help": "Display handle as a table",
+              "short": "-t",
+              "takes_value": false
+            },
+            {
+              "name": "--profile",
+              "type": "TEXT",
+              "required": false,
+              "help": "Auth profile name"
+            }
+          ]
+        },
+        "status": {
+          "help": "Read the same background interaction and save its output, without submitting.",
+          "arguments": [],
+          "options": [
+            {
+              "name": "--receipt",
+              "type": "PATH",
+              "required": true,
+              "help": "Durable receipt returned by chat start"
+            },
+            {
+              "name": "--table",
+              "type": "bool",
+              "required": false,
+              "help": "Display status as a table",
+              "short": "-t",
+              "takes_value": false
             },
             {
               "name": "--profile",
@@ -478,7 +617,7 @@
             },
             {
               "name": "--filter",
-              "type": "TEXT",
+              "type": "list[str]",
               "required": false,
               "help": "Filter: field:op:value (e.g., name:eq:MyItem, status:contains:active)",
               "short": "-f"
@@ -543,7 +682,7 @@
       ],
       "commands": {
         "generate": {
-          "help": "Generate an image from a text prompt using Nano Banana Pro. Example: gemini image generate \"A cyberpunk cityscape at sunset\" gemini image generate \"Cloud infrastructure diagram\" -o cloud.png -ar 16:9 gemini image generate \"Current weather in Tokyo visualization\" --search gemini image generate \"Professional blog header\" -m nano-banana-pro -s 4K",
+          "help": "Generate an image from a text prompt using Nano Banana Pro. Example: gemini image generate \"A cyberpunk cityscape at sunset\" gemini image generate \"Cloud infrastructure diagram\" -o cloud.png -ar 16:9 gemini image generate \"Current weather in Tokyo visualization\" --search gemini image generate \"Professional blog header\" -m gemini-nano-banana-2.1 -s 4K",
           "usage_instructions": "Create an image from a text description, optionally with reference image(s) for image editing / multi-image composition. PROMPT is required (positional). Use --output/-o to set output path (default: generated_image.png). Use --model/-m to select model (default: gemini-3-pro-image-preview). Set --aspect-ratio/-ar (default: 16:9, options: 1:1, 16:9, 9:16, 4:3, 3:4, 1.91:1). Set --size/-s for resolution (default: 2K, options: 1K, 2K, 4K). Use --search for real-time data grounding. Pass one or more reference images with --input-image/-i (repeatable); only Nano Banana models support this (gemini-3-pro-image-preview, gemini-2.5-flash-image) -- Imagen models will reject -i.",
           "arguments": [
             {
@@ -566,10 +705,10 @@
               "name": "--model",
               "type": "bool",
               "required": false,
-              "help": "<gemini-3-pro-image-preview|gemini-2.5-flash-image|imagen-4.0-generate-001|imagen-4.  Image generation model to use",
+              "help": "<gemini-3-pro-image|gemini-nano-banana-2.1|gemini-3.1-flash-image|gemini-3.1-flash-l  Image generation model to use",
               "short": "-m",
               "takes_value": false,
-              "default": "gemini-3-pro-image-preview"
+              "default": "gemini-3-pro-image"
             },
             {
               "name": "--aspect-ratio",
@@ -596,9 +735,9 @@
             },
             {
               "name": "--input-image",
-              "type": "PATH",
+              "type": "list[Path]",
               "required": false,
-              "help": "Reference image(s) for image editing / multi-image composition. Repeatable. Only supported by Nano Banana models (gemini-3-pro-image-preview, gemini-2.5-flash-image)",
+              "help": "Reference image(s) for image editing / multi-image composition. Repeatable. Supported by all listed Nano Banana models",
               "short": "-i"
             },
             {
@@ -724,7 +863,7 @@
               "required": false,
               "help": "Deep Research agent to use",
               "short": "-a",
-              "default": "deep-research-pro-preview-12-2025"
+              "default": "deep-research-preview-04-2026"
             },
             {
               "name": "--stream",
@@ -902,7 +1041,7 @@
       ],
       "commands": {
         "analyze": {
-          "help": "Upload and analyze a video file with Gemini. For videos < 20MB, the video is analyzed immediately using inline upload. For videos >= 20MB, the video is uploaded to Files API first. Provide a prompt either inline with --prompt or from a file with --prompt-file. Additional context files (PDFs, docs, etc.) can be included with --files. Use --json-schema for structured JSON output that guarantees valid JSON. Example: gemini-api video analyze video.mp4 --prompt \"Summarize this video\" gemini-api video analyze video.mp4 --prompt-file prompts/review.txt gemini-api video analyze lecture.mp4 -p \"What are the key topics discussed?\" gemini-api video analyze demo.mp4 -f analysis_prompt.txt --model gemini-3.1-pro-preview gemini-api video analyze video.mp4 -p \"Review this\" --files outline.pdf --files notes.txt gemini-api video analyze video.mp4 -p \"Review this\" --json-schema schema.json",
+          "help": "Upload and analyze a video file with Gemini. For videos < 20MB, the video is analyzed immediately using inline upload. For videos >= 20MB, the video is uploaded to Files API first. Provide a prompt either inline with --prompt or from a file with --prompt-file. Additional context files (PDFs, docs, etc.) can be included with --files. Use --json-schema for structured JSON output that guarantees valid JSON. Example: gemini-api video analyze video.mp4 --prompt \"Summarize this video\" gemini-api video analyze video.mp4 --prompt-file prompts/review.txt gemini-api video analyze lecture.mp4 -p \"What are the key topics discussed?\" gemini-api video analyze demo.mp4 -f analysis_prompt.txt --model gemini-4-neon gemini-api video analyze video.mp4 -p \"Review this\" --files outline.pdf --files notes.txt gemini-api video analyze video.mp4 -p \"Review this\" --json-schema schema.json",
           "usage_instructions": "Analyze a video with Gemini. FILE_PATH is required (positional). Provide a prompt with --prompt/-p (inline) or --prompt-file/-f (from file). Videos < 20MB are sent inline; larger files use Files API. Attach extra context files with --files (repeatable). Use --model/-m to select model (default: gemini-3-pro-preview). Use --json-schema/-s for structured JSON output. Set --fps for video sampling rate (default: 1).",
           "arguments": [
             {
@@ -929,7 +1068,7 @@
             },
             {
               "name": "--files",
-              "type": "TEXT",
+              "type": "list[str]",
               "required": false,
               "help": "Additional files to include (can specify multiple times)"
             },
@@ -939,7 +1078,7 @@
               "required": false,
               "help": "Model to use",
               "short": "-m",
-              "default": "gemini-3.1-pro-preview"
+              "default": "gemini-4-neon"
             },
             {
               "name": "--no-wait",
@@ -960,6 +1099,19 @@
               "type": "FLOAT",
               "required": false,
               "help": "Frames per second for video sampling (default: 1). Use higher values (2-5) for fast-action or sync detection"
+            },
+            {
+              "name": "--temperature",
+              "type": "FLOAT",
+              "required": false,
+              "help": "Sampling temperature. Omit to use the model default. gemini-4-neon and Gemini 3.6+ ignore it",
+              "short": "-T"
+            },
+            {
+              "name": "--thinking-level",
+              "type": "minimal|low|medium|high",
+              "required": false,
+              "help": "Thinking level (thinking_level). Omit to use the model default. Supported levels vary by model, e.g. gemini-4-neon: low|medium|high"
             },
             {
               "name": "--profile",
