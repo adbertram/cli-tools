@@ -3,6 +3,7 @@ import os
 import sys
 import time
 from enum import Enum
+from importlib.metadata import version
 from typing import Optional, List, Dict, Any, TypeVar, Callable
 from pathlib import Path
 from google import genai
@@ -140,6 +141,20 @@ class GeminiClient:
 
         # Initialize the Google Gemini client
         self.client = genai.Client(api_key=self.config.api_key)
+
+    def background_api(self):
+        """Use bounded single-attempt HTTP calls for durable background operations."""
+        # Older SDKs normalize zero attempts to one retry, duplicating POSTs.
+        release = tuple(int(part) for part in version("google-genai").split(".")[:2])
+        if release < (3, 7):
+            raise ClientError("Background chat requires google-genai >= 3.7.0 for single-attempt requests")
+        return genai.Client(
+            api_key=self.config.api_key,
+            http_options=types.HttpOptions(
+                timeout=30_000,
+                retry_options=types.HttpRetryOptions(attempts=0),
+            ),
+        )
 
     # ==================== File Operations ====================
 
