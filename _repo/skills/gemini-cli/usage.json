@@ -262,7 +262,7 @@
           }
         },
         "status": {
-          "help": "Check authentication status across profiles. Performs a live round-trip for every configured credential type so the report reflects ground truth — not on-disk belief. Saved credentials whose live verification fails are reported as ``authenticated: false`` with the failure reason in ``api_test``.",
+          "help": "Check authentication status across profiles. Performs a live round-trip for every configured credential type so the report reflects ground truth \u2014 not on-disk belief. Saved credentials whose live verification fails are reported as ``authenticated: false`` with the failure reason in ``api_test``.",
           "usage_instructions": "Verify API key is configured and valid. Use --table/-t for formatted output. Run this first if other commands fail with auth errors.",
           "arguments": [],
           "options": [
@@ -351,7 +351,7 @@
       "commands": {
         "new": {
           "help": "Start a new chat conversation with a prompt. Example: gemini chat new \"Explain quantum computing in simple terms\" gemini chat new \"What is in this image?\" --file photo.jpg gemini chat new \"Summarize this document\" -f report.pdf --model gemini-4-neon gemini chat new \"Plan a migration\" --thinking-level high gemini chat new \"Classify: ...\" -m gemini-3.5-flash-lite -T 0.2 --thinking-level minimal",
-          "usage_instructions": "Send a prompt to Gemini and get a response. PROMPT is required (positional). Attach files with --file/-f (images, PDFs, etc.) for multimodal queries. Use --model/-m to select model (default: gemini-3-pro-preview).",
+          "usage_instructions": "Send a prompt to Gemini and get a response. PROMPT is required (positional). Attach files with --file/-f (images, PDFs, etc.) for multimodal queries. Use --model/-m to select model.",
           "arguments": [
             {
               "name": "prompt",
@@ -1042,7 +1042,7 @@
       "commands": {
         "analyze": {
           "help": "Upload and analyze a video file with Gemini. For videos < 20MB, the video is analyzed immediately using inline upload. For videos >= 20MB, the video is uploaded to Files API first. Provide a prompt either inline with --prompt or from a file with --prompt-file. Additional context files (PDFs, docs, etc.) can be included with --files. Use --json-schema for structured JSON output that guarantees valid JSON. Example: gemini-api video analyze video.mp4 --prompt \"Summarize this video\" gemini-api video analyze video.mp4 --prompt-file prompts/review.txt gemini-api video analyze lecture.mp4 -p \"What are the key topics discussed?\" gemini-api video analyze demo.mp4 -f analysis_prompt.txt --model gemini-4-neon gemini-api video analyze video.mp4 -p \"Review this\" --files outline.pdf --files notes.txt gemini-api video analyze video.mp4 -p \"Review this\" --json-schema schema.json",
-          "usage_instructions": "Analyze a video with Gemini. FILE_PATH is required (positional). Provide a prompt with --prompt/-p (inline) or --prompt-file/-f (from file). Videos < 20MB are sent inline; larger files use Files API. Attach extra context files with --files (repeatable). Use --model/-m to select model (default: gemini-3-pro-preview). Use --json-schema/-s for structured JSON output. Set --fps for video sampling rate (default: 1).",
+          "usage_instructions": "Analyze a video with Gemini. FILE_PATH is required (positional). Provide a prompt with --prompt/-p (inline) or --prompt-file/-f (from file). Videos < 20MB are sent inline; larger files use Files API. Attach extra context files with --files (repeatable). Use --model/-m to select model. Use --json-schema/-s for structured JSON output. Set --fps for video sampling rate (default: 1).",
           "arguments": [
             {
               "name": "file_path",
