@@ -134,6 +134,25 @@ def note_copies(source_app, destination_app, sid):
     return [(p, destination_app / 'side-session-notes' / p.relative_to(root)) for p in found]
 
 
+def record_status(data, dst):
+    """A differing destination record is replaced only when the source copy is provably newer."""
+    if not dst.exists():
+        return 'copy'
+    current = dst.read_bytes()
+    if current == data:
+        return 'identical'
+    try:
+        src, old = json.loads(data), json.loads(current)
+    except json.JSONDecodeError:
+        return 'conflict'
+    keys = ('lastActivityAt', 'completedTurns')
+    values = [r.get(k) if isinstance(r, dict) else None for r in (src, old) for k in keys]
+    if not all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in values):
+        return 'conflict'
+    src_at, src_turns, old_at, old_turns = values
+    return 'replace' if src_at > old_at and src_turns >= old_turns else 'conflict'
+
+
 STORE_OPTION = typer.Option(None, '--store', help='Desktop app data directory name, e.g. Claude or Claude-3p')
 
 
@@ -202,7 +221,10 @@ def get_desktop(session_id: str = typer.Argument(...), store: Optional[str] = ST
 @app.command('import')
 @command
 def import_desktop(title: str = typer.Argument(..., help='Exact, case-sensitive Desktop session title'), source_account: str = typer.Option(..., '--source-account'), source_organization: str = typer.Option(..., '--source-organization'), destination_account: str = typer.Option(..., '--destination-account'), destination_organization: str = typer.Option(..., '--destination-organization'), source_store: Optional[str] = typer.Option(None, '--source-store', help='Source Desktop app data directory name, e.g. Claude-3p'), destination_store: Optional[str] = typer.Option(None, '--destination-store', help='Destination Desktop app data directory name, e.g. Claude'), session_id: Optional[str] = typer.Option(None, '--session-id', help='Exact Desktop session ID to disambiguate the title'), dry_run: bool = typer.Option(False, '--dry-run', help='Preview without copying records'), yes: bool = typer.Option(False, '--yes', help='Copy the selected session records')):
-    """Copy a session and linked Desktop records into another local account or Desktop app store."""
+    """Copy a session and linked Desktop records into another local account or Desktop app store.
+
+    A differing destination record is replaced only when the source copy is newer (later lastActivityAt, no fewer completedTurns); the old destination file is saved in the import backup under replaced/.
+    """
     try:
         source = pair_for(source_account, source_organization, source_store)
         destination = pair_for(destination_account, destination_organization, destination_store)
@@ -218,8 +240,10 @@ def import_desktop(title: str = typer.Argument(..., help='Exact, case-sensitive 
             planned = []
             for src, dst in [(path, destination / path.name)] + note_copies(app_of(source), app_of(destination), sid):
                 data = src.read_bytes(); digest = hashlib.sha256(data).hexdigest()
-                status = 'copy' if not dst.exists() else 'identical' if sha(dst) == digest else 'conflict'
-                planned.append({'source': src, 'destination': dst, 'data': data, 'sha256': digest, 'status': status})
+                if src == path: status = record_status(data, dst)
+                else: status = 'copy' if not dst.exists() else 'identical' if sha(dst) == digest else 'conflict'
+                old = dst.read_bytes() if status == 'replace' else None
+                planned.append({'source': src, 'destination': dst, 'data': data, 'sha256': digest, 'status': status, 'old': old})
             copies += planned
             transcripts = transcript(d.get('cliSessionId'))
             t = transcripts[0]
@@ -238,8 +262,12 @@ def import_desktop(title: str = typer.Argument(..., help='Exact, case-sensitive 
             for c in copies:
                 if c['source'].parent == source:
                     (backup / c['source'].name).write_bytes(c['data'])
+                if c['old'] is not None:
+                    (backup / 'replaced').mkdir(exist_ok=True)
+                    (backup / 'replaced' / c['destination'].name).write_bytes(c['old'])
             (backup / 'manifest.json').write_text(json.dumps(result, indent=2))
             created = []
+            replaced = []
             made_dirs = []
             try:
                 for i, c in enumerate(copies):
@@ -254,6 +282,13 @@ def import_desktop(title: str = typer.Argument(..., help='Exact, case-sensitive 
                         os.link(stage, c['destination'])
                         created.append((c['destination'], c['sha256']))
                         stage.unlink()
+                    elif c['status'] == 'replace':
+                        if c['destination'].read_bytes() != c['old']:
+                            raise ValueError(f"Destination changed during import: {c['destination']}")
+                        stage = backup / f'{i}.stage'
+                        stage.write_bytes(c['data'])
+                        os.replace(stage, c['destination'])
+                        replaced.append(c)
                     if sha(c['destination']) != c['sha256']:
                         raise ValueError(f"Parity verification failed: {c['destination']}")
                 for row in rows:
@@ -263,6 +298,8 @@ def import_desktop(title: str = typer.Argument(..., help='Exact, case-sensitive 
             except (OSError, ValueError):
                 for dst, digest in created:
                     if dst.exists() and sha(dst) == digest: dst.unlink()
+                for c in replaced:
+                    if sha(c['destination']) == c['sha256']: c['destination'].write_bytes(c['old'])
                 for d in reversed(made_dirs):
                     if d.is_dir() and not any(d.iterdir()): d.rmdir()
                 raise

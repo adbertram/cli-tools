@@ -1,7 +1,7 @@
 {
   "tool": "claude-code-sessions",
   "description": "Query and analyze Claude Code session data from ~/.claude",
-  "discovered_at": "2026-11-04T19:21:26Z",
+  "discovered_at": "2026-12-09T17:00:31Z",
   "total_commands": 34,
   "global_options": [
     {
@@ -503,7 +503,7 @@
           ]
         },
         "import": {
-          "help": "Copy a session and linked Desktop records into another local account or Desktop app store.",
+          "help": "Copy a session and linked Desktop records into another local account or Desktop app store. A differing destination record is replaced only when the source copy is newer (later lastActivityAt, no fewer completedTurns); the old destination file is saved in the import backup under replaced/.",
           "arguments": [
             {
               "name": "title",

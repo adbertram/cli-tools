@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 from typer.testing import CliRunner
 from claude_code_sessions_cli.commands import desktop
 
@@ -206,3 +207,44 @@ def test_failed_cross_store_import_rolls_back_records_and_note_folders(tmp_path,
     assert len(calls) == 3
     assert sorted(p.name for p in dest.glob('*.json')) == ['local_existing.json']
     assert not (tmp_path / 'Claude' / 'side-session-notes').exists()
+
+
+def test_stale_destination_record_is_replaced_only_when_source_is_newer(tmp_path, monkeypatch):
+    projects = tmp_path / 'projects'; (projects / 'p').mkdir(parents=True)
+    monkeypatch.setattr(desktop, 'APP_SUPPORT', tmp_path); monkeypatch.setattr(desktop, 'PROJECTS', projects)
+    for cli in ('root', 'peer'):
+        (projects / 'p' / f'{cli}.jsonl').write_text('{}\n')
+    peer = {'sessionId': 'local_peer', 'cliSessionId': 'peer', 'title': 'Peer', 'lastActivityAt': 200, 'completedTurns': 44}
+    source = make_store(tmp_path, 'Claude', 'a', 'o',
+        {'sessionId': 'local_root', 'cliSessionId': 'root', 'title': 'Target', 'peerReceipts': [{'targetSessionId': 'local_peer'}]}, peer)
+    dest = make_store(tmp_path, 'Claude', 'b', 'p')
+    stale = dest / 'local_peer.json'
+    args = ['import', 'Target', '--source-account', 'a', '--source-organization', 'o', '--destination-account', 'b', '--destination-organization', 'p']
+    runner = CliRunner()
+    for old in ({**peer, 'lastActivityAt': 300, 'completedTurns': 15}, {**peer, 'lastActivityAt': 100, 'completedTurns': 50},
+                {**peer, 'lastActivityAt': 200, 'completedTurns': 15}, {**peer, 'lastActivityAt': 100, 'completedTurns': None, 'x': 1}):
+        stale.write_text(json.dumps(old))
+        refused = runner.invoke(desktop.app, args + ['--yes'])
+        assert refused.exit_code != 0 and 'conflicting' in refused.output
+        assert not (dest / 'local_root.json').exists() and json.loads(stale.read_text()) == old
+    old_bytes = json.dumps({**peer, 'lastActivityAt': 100, 'completedTurns': 15, 'error': 'limit'}).encode()
+    stale.write_bytes(old_bytes)
+    preview = runner.invoke(desktop.app, args + ['--dry-run'])
+    assert preview.exit_code == 0, preview.output
+    assert {r['id']: r['status'] for r in json.loads(preview.stdout)['sessions']} == {'local_peer': 'replace', 'local_root': 'copy'}
+    assert stale.read_bytes() == old_bytes
+    real_link = desktop.os.link
+    def failing_link(src, dst):
+        raise OSError('disk full')
+    monkeypatch.setattr(desktop.os, 'link', failing_link)
+    failed = runner.invoke(desktop.app, args + ['--yes'])
+    assert failed.exit_code != 0 and 'disk full' in failed.output
+    assert stale.read_bytes() == old_bytes and not (dest / 'local_root.json').exists()
+    monkeypatch.setattr(desktop.os, 'link', real_link)
+    result = runner.invoke(desktop.app, args + ['--yes'])
+    assert result.exit_code == 0, result.output
+    for name in ('local_root', 'local_peer'):
+        assert (source / f'{name}.json').read_bytes() == (dest / f'{name}.json').read_bytes()
+    assert (Path(json.loads(result.stdout)['backup']) / 'replaced' / 'local_peer.json').read_bytes() == old_bytes
+    repeat = json.loads(runner.invoke(desktop.app, args + ['--dry-run']).stdout)
+    assert all(r['status'] == 'identical' for r in repeat['sessions'])
