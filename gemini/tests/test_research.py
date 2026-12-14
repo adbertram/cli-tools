@@ -1,5 +1,7 @@
+from contextlib import nullcontext
 from types import SimpleNamespace
 
+from gemini_cli.client import GeminiClient
 from gemini_cli.commands import research
 
 
@@ -47,3 +49,23 @@ def test_non_stream_progress_uses_stderr_and_final_report_uses_stdout(
     assert "Status: in_progress" not in captured.out
     assert "Status: in_progress" in captured.err
     assert "Research complete!" in captured.err
+
+
+def test_research_api_uses_v1beta_and_research_helper_prefers_it(monkeypatch) -> None:
+    client = GeminiClient.__new__(GeminiClient)
+    client.config = SimpleNamespace(api_key="test-key")
+    with client.research_api() as api:
+        assert api._api_client._http_options.api_version == "v1beta"
+
+    interactions = _Interactions()
+    client_with_research_api = SimpleNamespace(
+        research_api=lambda: nullcontext(SimpleNamespace(interactions=interactions)),
+    )
+    monkeypatch.setattr(research.time, "sleep", lambda _seconds: None)
+
+    research._run_polling_research(
+        client_with_research_api,
+        prompt="Research topic",
+        agent=research.DEFAULT_AGENT,
+        timeout=60,
+    )

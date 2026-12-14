@@ -156,6 +156,13 @@ class GeminiClient:
             ),
         )
 
+    def research_api(self):
+        """Return a v1beta GenAI client required by Deep Research agents."""
+        return genai.Client(
+            api_key=self.config.api_key,
+            http_options=types.HttpOptions(api_version="v1beta"),
+        )
+
     # ==================== File Operations ====================
 
     def upload_file(self, file_path: str) -> types.File:

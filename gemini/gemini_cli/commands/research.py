@@ -8,6 +8,7 @@ Interactions are accessed via ``client.client.interactions`` where
 ``client`` is the ``GeminiClient`` wrapper and ``client.client`` is the
 underlying ``google.genai.Client``.
 """
+from contextlib import contextmanager
 import sys
 import time
 import typer
@@ -22,6 +23,16 @@ DEFAULT_AGENT = "deep-research-preview-04-2026"
 # Interaction.status literals (google.genai >= 2.0.0)
 _TERMINAL_OK = "completed"
 _TERMINAL_FAIL = {"failed", "cancelled", "incomplete", "budget_exceeded"}
+
+
+@contextmanager
+def _research_interactions(client):
+    """Yield the interactions resource on the v1beta client when available."""
+    if hasattr(client, "research_api"):
+        with client.research_api() as api:
+            yield api.interactions
+    else:
+        yield client.client.interactions
 
 
 def _get_interaction_text(interaction) -> Optional[str]:
@@ -205,160 +216,162 @@ def _run_streaming_research(client, prompt: str, agent: str, timeout: int):
                 print_error(f"\nResearch failed: {message}")
                 raise typer.Exit(1)
 
-    # 1. Attempt initial streaming request
-    try:
-        print_info("Starting research stream...")
-        initial_stream = client.client.interactions.create(
-            input=prompt,
-            agent=agent,
-            background=True,
-            stream=True,
-            agent_config={
-                "type": "deep-research",
-                "thinking_summaries": "auto"
-            }
-        )
-        process_stream(initial_stream)
-    except typer.Exit:
-        raise
-    except Exception as e:
-        print_info(f"\nInitial stream interrupted: {e}")
-
-    # 2. Reconnection loop - keep trying until complete or timeout
-    reconnect_attempts = 0
-    max_reconnect_attempts = 50  # Allow many reconnects for long research
-
-    while not is_complete and interaction_id and reconnect_attempts < max_reconnect_attempts:
-        # Check timeout
-        if time.time() - start_time > timeout:
-            print_error(f"\nResearch timed out after {timeout} seconds")
-            print_info(f"Interaction ID: {interaction_id} (can check status later)")
-            raise typer.Exit(1)
-
-        reconnect_attempts += 1
-        print_info(f"\nReconnecting to stream (attempt {reconnect_attempts})...")
-        time.sleep(2)  # Brief delay before reconnect
-
+    with _research_interactions(client) as interactions:
+        # 1. Attempt initial streaming request
         try:
-            kwargs = {"stream": True}
-            if last_event_id:
-                kwargs["last_event_id"] = last_event_id
-
-            resume_stream = client.client.interactions.get(interaction_id, **kwargs)
-            process_stream(resume_stream)
+            print_info("Starting research stream...")
+            initial_stream = interactions.create(
+                input=prompt,
+                agent=agent,
+                background=True,
+                stream=True,
+                agent_config={
+                    "type": "deep-research",
+                    "thinking_summaries": "auto"
+                }
+            )
+            process_stream(initial_stream)
         except typer.Exit:
             raise
         except Exception as e:
-            print_info(f"Reconnection interrupted: {e}")
-            # Continue loop to try again
+            print_info(f"\nInitial stream interrupted: {e}")
 
-    # 3. Final status check if we think we're complete but didn't get text
-    if is_complete and not got_text_output:
-        print_info("\nStream complete but no text received. Fetching final output...")
-        try:
-            final_interaction = client.client.interactions.get(interaction_id)
-            final_text = _get_interaction_text(final_interaction)
-            if final_interaction.status == _TERMINAL_OK and final_text:
-                print("\n--- Research Output ---\n")
-                print(final_text)
-                got_text_output = True
-        except Exception as e:
-            print_error(f"Failed to fetch final output: {e}")
+        # 2. Reconnection loop - keep trying until complete or timeout
+        reconnect_attempts = 0
+        max_reconnect_attempts = 50  # Allow many reconnects for long research
 
-    # 4. If still no output, fall back to polling
-    if not got_text_output and interaction_id:
-        print_info("\nFalling back to polling for results...")
-        poll_interval = 10
-        while time.time() - start_time < timeout:
+        while not is_complete and interaction_id and reconnect_attempts < max_reconnect_attempts:
+            # Check timeout
+            if time.time() - start_time > timeout:
+                print_error(f"\nResearch timed out after {timeout} seconds")
+                print_info(f"Interaction ID: {interaction_id} (can check status later)")
+                raise typer.Exit(1)
+
+            reconnect_attempts += 1
+            print_info(f"\nReconnecting to stream (attempt {reconnect_attempts})...")
+            time.sleep(2)  # Brief delay before reconnect
+
             try:
-                interaction = client.client.interactions.get(interaction_id)
-                if interaction.status == _TERMINAL_OK:
-                    interaction_text = _get_interaction_text(interaction)
-                    if interaction_text:
-                        print("\n--- Research Output ---\n")
-                        print(interaction_text)
-                    print("\n")
-                    print_success("Research complete!")
-                    return
-                elif interaction.status in _TERMINAL_FAIL:
-                    print_error(f"\nResearch failed: {_format_interaction_error(interaction)}")
-                    raise typer.Exit(1)
-                else:
-                    elapsed = time.time() - start_time
-                    mins = int(elapsed // 60)
-                    secs = int(elapsed % 60)
-                    print(
-                        f"\r[{mins:02d}:{secs:02d}] Status: {interaction.status}...",
-                        end="",
-                        file=sys.stderr,
-                        flush=True,
-                    )
-                    time.sleep(poll_interval)
+                kwargs = {"stream": True}
+                if last_event_id:
+                    kwargs["last_event_id"] = last_event_id
+
+                resume_stream = interactions.get(interaction_id, **kwargs)
+                process_stream(resume_stream)
             except typer.Exit:
                 raise
             except Exception as e:
-                print_error(f"Polling error: {e}")
-                time.sleep(poll_interval)
+                print_info(f"Reconnection interrupted: {e}")
+                # Continue loop to try again
 
-        print_error(f"\nResearch timed out after {timeout} seconds")
-        raise typer.Exit(1)
+        # 3. Final status check if we think we're complete but didn't get text
+        if is_complete and not got_text_output:
+            print_info("\nStream complete but no text received. Fetching final output...")
+            try:
+                final_interaction = interactions.get(interaction_id)
+                final_text = _get_interaction_text(final_interaction)
+                if final_interaction.status == _TERMINAL_OK and final_text:
+                    print("\n--- Research Output ---\n")
+                    print(final_text)
+                    got_text_output = True
+            except Exception as e:
+                print_error(f"Failed to fetch final output: {e}")
 
-    if is_complete:
-        print("\n")
-        print_success("Research complete!")
+        # 4. If still no output, fall back to polling
+        if not got_text_output and interaction_id:
+            print_info("\nFalling back to polling for results...")
+            poll_interval = 10
+            while time.time() - start_time < timeout:
+                try:
+                    interaction = interactions.get(interaction_id)
+                    if interaction.status == _TERMINAL_OK:
+                        interaction_text = _get_interaction_text(interaction)
+                        if interaction_text:
+                            print("\n--- Research Output ---\n")
+                            print(interaction_text)
+                        print("\n")
+                        print_success("Research complete!")
+                        return
+                    elif interaction.status in _TERMINAL_FAIL:
+                        print_error(f"\nResearch failed: {_format_interaction_error(interaction)}")
+                        raise typer.Exit(1)
+                    else:
+                        elapsed = time.time() - start_time
+                        mins = int(elapsed // 60)
+                        secs = int(elapsed % 60)
+                        print(
+                            f"\r[{mins:02d}:{secs:02d}] Status: {interaction.status}...",
+                            end="",
+                            file=sys.stderr,
+                            flush=True,
+                        )
+                        time.sleep(poll_interval)
+                except typer.Exit:
+                    raise
+                except Exception as e:
+                    print_error(f"Polling error: {e}")
+                    time.sleep(poll_interval)
+
+            print_error(f"\nResearch timed out after {timeout} seconds")
+            raise typer.Exit(1)
+
+        if is_complete:
+            print("\n")
+            print_success("Research complete!")
 
 
 def _run_polling_research(client, prompt: str, agent: str, timeout: int):
     """Run research with polling for results."""
-    # Start the research task (background is required for Deep Research agents)
-    interaction = client.client.interactions.create(
-        input=prompt,
-        agent=agent,
-        background=True,
-        agent_config={"type": "deep-research"},
-    )
+    with _research_interactions(client) as interactions:
+        # Start the research task (background is required for Deep Research agents)
+        interaction = interactions.create(
+            input=prompt,
+            agent=agent,
+            background=True,
+            agent_config={"type": "deep-research"},
+        )
 
-    interaction_id = interaction.id
-    print_info(f"Research started (ID: {interaction_id})")
-    print_info("Polling for results...")
+        interaction_id = interaction.id
+        print_info(f"Research started (ID: {interaction_id})")
+        print_info("Polling for results...")
 
-    start_time = time.time()
-    poll_interval = 10  # seconds
+        start_time = time.time()
+        poll_interval = 10  # seconds
 
-    while True:
-        # Check timeout
-        elapsed = time.time() - start_time
-        if elapsed > timeout:
-            print_error(f"\nResearch timed out after {timeout} seconds")
-            print_info(f"Interaction ID: {interaction_id} (can check status later)")
-            raise typer.Exit(1)
+        while True:
+            # Check timeout
+            elapsed = time.time() - start_time
+            if elapsed > timeout:
+                print_error(f"\nResearch timed out after {timeout} seconds")
+                print_info(f"Interaction ID: {interaction_id} (can check status later)")
+                raise typer.Exit(1)
 
-        # Get current status
-        interaction = client.client.interactions.get(interaction_id)
+            # Get current status
+            interaction = interactions.get(interaction_id)
 
-        if interaction.status == _TERMINAL_OK:
-            print("\n")
-            # Get the final output
-            interaction_text = _get_interaction_text(interaction)
-            if interaction_text:
-                print(interaction_text)
-            print("\n")
-            print_success("Research complete!")
-            break
-        elif interaction.status in _TERMINAL_FAIL:
-            print_error(f"\nResearch failed: {_format_interaction_error(interaction)}")
-            raise typer.Exit(1)
-        else:
-            # Still in progress
-            mins = int(elapsed // 60)
-            secs = int(elapsed % 60)
-            print(
-                f"\r[{mins:02d}:{secs:02d}] Status: {interaction.status}...",
-                end="",
-                file=sys.stderr,
-                flush=True,
-            )
-            time.sleep(poll_interval)
+            if interaction.status == _TERMINAL_OK:
+                print("\n")
+                # Get the final output
+                interaction_text = _get_interaction_text(interaction)
+                if interaction_text:
+                    print(interaction_text)
+                print("\n")
+                print_success("Research complete!")
+                break
+            elif interaction.status in _TERMINAL_FAIL:
+                print_error(f"\nResearch failed: {_format_interaction_error(interaction)}")
+                raise typer.Exit(1)
+            else:
+                # Still in progress
+                mins = int(elapsed // 60)
+                secs = int(elapsed % 60)
+                print(
+                    f"\r[{mins:02d}:{secs:02d}] Status: {interaction.status}...",
+                    end="",
+                    file=sys.stderr,
+                    flush=True,
+                )
+                time.sleep(poll_interval)
 
 
 @app.command("status")
@@ -377,7 +390,8 @@ def research_status(
 
         print_info(f"Checking status for interaction: {interaction_id}")
 
-        interaction = client.client.interactions.get(interaction_id)
+        with _research_interactions(client) as interactions:
+            interaction = interactions.get(interaction_id)
 
         print(f"\nStatus: {interaction.status}")
 
@@ -421,21 +435,22 @@ def research_resume(
         if last_event_id:
             kwargs["last_event_id"] = last_event_id
 
-        stream = client.client.interactions.get(interaction_id, **kwargs)
+        with _research_interactions(client) as interactions:
+            stream = interactions.get(interaction_id, **kwargs)
 
-        for chunk in stream:
-            event_type = getattr(chunk, "event_type", None)
-            if event_type == "step.delta":
-                _render_delta(getattr(chunk, "delta", None))
-            elif event_type == "interaction.completed":
-                print("\n")
-                print_success("Research complete!")
-                break
-            elif event_type == "error":
-                err = getattr(chunk, "error", None)
-                message = getattr(err, "message", None) or "Unknown error"
-                print_error(f"\nError: {message}")
-                raise typer.Exit(1)
+            for chunk in stream:
+                event_type = getattr(chunk, "event_type", None)
+                if event_type == "step.delta":
+                    _render_delta(getattr(chunk, "delta", None))
+                elif event_type == "interaction.completed":
+                    print("\n")
+                    print_success("Research complete!")
+                    break
+                elif event_type == "error":
+                    err = getattr(chunk, "error", None)
+                    message = getattr(err, "message", None) or "Unknown error"
+                    print_error(f"\nError: {message}")
+                    raise typer.Exit(1)
 
     except typer.Exit:
         raise
