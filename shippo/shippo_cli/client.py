@@ -449,7 +449,16 @@ class ShippoClient:
         # Build customs declaration for international shipments
         customs_declaration = None
         is_international = to_country.upper() != from_country.upper()
-        if is_international and customs_item_description and customs_item_value:
+        # US military/diplomatic addresses (APO/FPO/DPO use state AA, AE or AP)
+        # are domestic for rating but USPS still requires a customs declaration;
+        # without one the label purchase fails with "Customs declaration is
+        # required for military shipments via the USPS".
+        is_military = (
+            to_country.upper() == "US"
+            and (to_state or "").strip().upper() in {"AA", "AE", "AP"}
+        )
+        needs_customs = is_international or is_military
+        if needs_customs and customs_item_description and customs_item_value:
             exporter_identification = None
             if customs_tax_id_number:
                 exporter_identification = components.CustomsExporterIdentification(
