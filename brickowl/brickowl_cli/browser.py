@@ -362,6 +362,31 @@ class BrickOwlBrowser(_BrickOwlAutomation):
             except Exception:
                 if attempt == 2:
                     current = self._page.url or ""
+                    title = ""
+                    snippet = ""
+                    try:
+                        title = self._page.title() or ""
+                        snippet = (
+                            self._page.evaluate(
+                                "() => (document.body && document.body.innerText) || ''"
+                            )
+                            or ""
+                        )
+                    except Exception:
+                        pass
+                    blocked_text = f"{title}\n{snippet}".lower()
+                    if any(
+                        marker in blocked_text
+                        for marker in (
+                            "attention required",
+                            "sorry, you have been blocked",
+                            "just a moment",
+                            "cloudflare",
+                        )
+                    ):
+                        raise RuntimeError(
+                            f"Brick Owl browser messages blocked by Cloudflare on {current!r}: {title!r}"
+                        )
                     if "/messages" not in current:
                         raise RuntimeError(
                             f"Brick Owl message list did not render; "
