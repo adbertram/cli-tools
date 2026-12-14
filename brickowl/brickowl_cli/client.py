@@ -16,6 +16,7 @@ from cli_tools_shared.data_cache import cached, invalidate
 
 from . import __version__
 from .config import get_config
+from .quote_api import is_outstanding, normalize_quote_detail, normalize_quote_list_row, quote_id_of
 from .models import (
     Order,
     OrderDetail,
@@ -706,6 +707,75 @@ class BrickowlClient:
         """Get user/store details."""
         response = self._get("/user/details")
         return UserDetails(**response)
+
+    # ==================== Quote Methods (official API) ====================
+
+    def list_quotes(self, outstanding_only: bool = True, enrich: bool = True) -> List[Dict]:
+        """List store quotes via GET /quote/list, normalized to the CLI shape.
+
+        Default is outstanding only, matching the old web Outstanding page:
+        an already-quoted quote is never offered again. Rows are enriched
+        from /quote/view when the list lacks buyer country (the shipping
+        quote workflow needs it); a failed enrichment keeps the list row.
+        No cache: a just-submitted quote must disappear immediately.
+        """
+        response = self._get("/quote/list")
+        if isinstance(response, dict):
+            response = next((response[k] for k in ("quotes", "results", "data")
+                             if isinstance(response.get(k), list)), [])
+        rows = [r for r in response if isinstance(r, dict)] if isinstance(response, list) else []
+        normalized = []
+        for row in rows:
+            merged = dict(row)
+            quote_id = quote_id_of(row)
+            if enrich and quote_id and not normalize_quote_list_row(row)["buyer"].get("country"):
+                try:
+                    detail = self._quote_view_raw(quote_id)
+                    for key, value in detail.items():
+                        merged.setdefault(key, value)
+                except Exception:
+                    pass
+            if outstanding_only and not is_outstanding(merged):
+                continue
+            normalized.append(normalize_quote_list_row(merged))
+        return normalized
+
+    def _quote_view_raw(self, quote_id: str) -> Dict:
+        response = self._get("/quote/view", {"quote_id": quote_id})
+        if isinstance(response, dict):
+            for key in ("quote", "data", "result"):
+                if isinstance(response.get(key), dict):
+                    return response[key]
+            return response
+        raise ClientError(f"Brick Owl quote/view returned no quote for #{quote_id}")
+
+    def get_quote(self, quote_id: str) -> Dict:
+        """Get quote details via GET /quote/view, normalized."""
+        return normalize_quote_detail(self._quote_view_raw(quote_id), quote_id)
+
+    def submit_quote(self, quote_id: str, amount: float, note: Optional[str] = None) -> Dict:
+        """Submit via POST /quote/submit. Brick Owl refuses re-submitting an
+        already-submitted quote through the API, and the caller re-checks
+        the outstanding list first. No retries on this mutation."""
+        amount_str = f"{float(amount):.2f}"
+        data: Dict[str, Any] = {"quote_id": quote_id, "amount": amount_str}
+        if note:
+            if len(note) > 1024:
+                raise ClientError("Brick Owl quote note exceeds 1024 characters")
+            data["note"] = note
+        response = self._post("/quote/submit", data, retry=False)
+        if isinstance(response, dict):
+            error = response.get("error") or response.get("errors")
+            status = str(response.get("status") or "").lower()
+            if error or status in {"error", "failed", "failure"}:
+                raise ClientError(f"Brick Owl quote submit failed: {error or response}")
+        return {
+            "success": True,
+            "quote_id": str(quote_id),
+            "amount": amount_str,
+            "message": f"Quote of ${amount_str} submitted successfully",
+            "api_response": response,
+        }
 
     # ==================== Browser Auth Testing ====================
 

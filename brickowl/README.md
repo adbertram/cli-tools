@@ -60,7 +60,7 @@ brickowl auth login --force
 # Login with a specific profile
 brickowl auth login --profile staging
 
-# Log in to the browser session (messages, refunds, coupons, quotes, store)
+# Log in to the browser session (messages, refunds, coupons, store; quotes use the API)
 # Brick Owl is Cloudflare-fronted, so the login leg runs headed; the form is
 # filled and submitted by the CLI -- no prompt, no human at the terminal.
 HEADLESS=false brickowl auth login -c browser_session
@@ -544,36 +544,26 @@ brickowl coupon delete COUPON_ID
 | `--limit` | Maximum number of redemptions |
 | `--note` / `-n` | Coupon note |
 
-### quotes (browser automation -- not yet implemented)
+### quotes (official API)
 
-Manage Brick Owl quotes. These commands require browser automation and are currently placeholders.
+Manage Brick Owl shipping quotes through Brick Owl's quote API
+(`quote/list`, `quote/view`, `quote/submit`) with the API key only. No
+browser session is used. `list` returns outstanding quotes only by default
+(`--all` includes already-quoted); Brick Owl refuses changing an
+already-submitted quote through the API.
 
 ```bash
-# List quote requests
 brickowl quotes list
-brickowl quotes list --table
-
-# Get quote details
+brickowl quotes list --all --table
 brickowl quotes get QUOTE_ID
-brickowl quotes get QUOTE_ID --table
-
-# Create a new quote for a buyer
-brickowl quotes create buyer123 "10x 3001 Red, 5x 3002 Blue"
-brickowl quotes create buyer123 '{"items": [...]}' --shipping 5.99
+brickowl quotes submit QUOTE_ID 5.99 --note "Ships within 6 days."
 ```
 
 | Subcommand | Description |
 |------------|-------------|
-| `list` | List quote requests |
+| `list` | List outstanding quote requests |
 | `get` | Get details for a specific quote |
-| `create` | Create a new quote for a buyer |
-
-**create options:**
-
-| Option | Description |
-|--------|-------------|
-| `--shipping` | Shipping cost |
-| `--note` / `-n` | Note for the buyer |
+| `submit` | Submit a shipping amount for a quote |
 
 ### profiles
 
