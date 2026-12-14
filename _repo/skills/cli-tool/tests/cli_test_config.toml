@@ -270,10 +270,11 @@ list_commands = [
 ]
 
 [cli_specific.brickowl]
-# Messages, coupons, quotes use browser_session - exclude from API execution tests
+# Messages and coupons use browser_session - exclude from API execution tests
 list_commands = [
     "order list",
     "inventory list",
+    "quotes list",
     "auth profiles list",
 ]
 

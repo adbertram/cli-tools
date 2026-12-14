@@ -757,7 +757,12 @@ class BrickowlClient:
         """Submit via POST /quote/submit. Brick Owl refuses re-submitting an
         already-submitted quote through the API, and the caller re-checks
         the outstanding list first. No retries on this mutation."""
-        amount_str = f"{float(amount):.2f}"
+        if isinstance(amount, bool):
+            raise ClientError("Invalid Brick Owl quote shipping amount")
+        amount_val = float(amount)
+        if amount_val < 0:
+            raise ClientError("Brick Owl quote shipping amount cannot be negative")
+        amount_str = f"{amount_val:.2f}"
         data: Dict[str, Any] = {"quote_id": quote_id, "amount": amount_str}
         if note:
             if len(note) > 1024:
@@ -767,7 +772,7 @@ class BrickowlClient:
         if isinstance(response, dict):
             error = response.get("error") or response.get("errors")
             status = str(response.get("status") or "").lower()
-            if error or status in {"error", "failed", "failure"}:
+            if response.get("success") is False or error or status in {"error", "failed", "failure"}:
                 raise ClientError(f"Brick Owl quote submit failed: {error or response}")
         return {
             "success": True,

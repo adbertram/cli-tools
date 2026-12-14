@@ -565,6 +565,22 @@ brickowl quotes submit QUOTE_ID 5.99 --note "Ships within 6 days."
 | `get` | Get details for a specific quote |
 | `submit` | Submit a shipping amount for a quote |
 
+**list options:**
+
+| Option | Short | Description |
+|--------|-------|-------------|
+| `--all` | | Include already-quoted quotes (default: outstanding only) |
+| `--limit` | `-l` | Maximum number of quotes to return |
+| `--table` | `-t` | Display as table |
+| `--filter` | `-f` | Filter results (`field:op:value`) |
+| `--properties` | `-p` | Comma-separated fields to include |
+
+**submit options:**
+
+| Option | Short | Description |
+|--------|-------|-------------|
+| `--note` | `-n` | Optional note for the buyer |
+
 ### profiles
 
 Manage authentication profiles for multi-account support.

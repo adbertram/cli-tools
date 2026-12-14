@@ -1,7 +1,7 @@
 {
   "tool": "brickowl",
   "description": "CLI interface for Brickowl API",
-  "discovered_at": "2026-11-13T01:11:21Z",
+  "discovered_at": "2026-12-14T17:01:00Z",
   "total_commands": 59,
   "global_options": [
     {
@@ -1933,7 +1933,7 @@
       ],
       "commands": {
         "get": {
-          "help": "Get details for a specific quote.",
+          "help": "Get details for a specific quote via the official API.",
           "examples": [
             "brickowl quotes get QUOTE_ID",
             "brickowl quotes get QUOTE_ID --table"
@@ -1965,7 +1965,7 @@
           ]
         },
         "list": {
-          "help": "List quote requests.",
+          "help": "List outstanding quote requests via the official API.",
           "examples": [
             "brickowl quotes list",
             "brickowl quotes list --table"
@@ -1989,10 +1989,17 @@
               "short": "-l"
             },
             {
+              "name": "--all",
+              "type": "bool",
+              "required": false,
+              "help": "Include already-quoted quotes (default: outstanding only)",
+              "takes_value": false
+            },
+            {
               "name": "--filter",
               "type": "list[str]",
               "required": false,
-              "help": "Filter: field:op:value (e.g., name:eq:MyItem, status:contains:active)",
+              "help": "Filter: field:op:value (e.g., status:eq:Outstanding, buyer.country:contains:US)",
               "short": "-f"
             },
             {
@@ -2011,7 +2018,7 @@
           ]
         },
         "submit": {
-          "help": "Submit a shipping quote for a quote request.",
+          "help": "Submit a shipping quote via the official API (already-submitted quotes are refused by Brick Owl).",
           "examples": [
             "brickowl quotes submit QUOTE_ID 5.99",
             "brickowl quotes submit QUOTE_ID 3.50 --note \"Ships within 2 business days\""

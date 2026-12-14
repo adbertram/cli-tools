@@ -31,6 +31,8 @@ def _truthy(value: Any) -> bool:
 
 
 def _number(value: Any) -> Optional[float]:
+    if isinstance(value, bool):
+        return None
     if isinstance(value, (int, float)):
         return float(value)
     match = re.search(r"-?\d+(?:\.\d+)?", str(value or ""))
@@ -72,19 +74,37 @@ def is_outstanding(data: Dict[str, Any]) -> bool:
 def _buyer(data: Dict[str, Any]) -> Dict[str, Any]:
     nested = data.get("buyer") if isinstance(data.get("buyer"), dict) else {}
     customer = data.get("customer") if isinstance(data.get("customer"), dict) else {}
+    shipping_addr = data.get("shipping_address") if isinstance(data.get("shipping_address"), dict) else {}
+    address_dict = data.get("address") if isinstance(data.get("address"), dict) else {}
     first = _first(data, "ship_first_name", "first_name")
     last = _first(data, "ship_last_name", "last_name")
     joined = " ".join(str(x) for x in (first, last) if _present(x)) or None
     return {
-        "name": _first(nested, "name") or _first(customer, "name")
-        or _first(data, "buyer_name", "customer_name", "name") or joined,
-        "username": _first(nested, "username") or _first(customer, "username")
+        "name": _first(nested, "name")
+        or _first(customer, "name")
+        or _first(shipping_addr, "name")
+        or _first(address_dict, "name")
+        or _first(data, "buyer_name", "customer_name", "name")
+        or joined,
+        "username": _first(nested, "username")
+        or _first(customer, "username")
         or _first(data, "customer_username", "buyer_username", "username"),
-        "user_id": _first(nested, "user_id") or _first(customer, "user_id")
+        "user_id": _first(nested, "user_id")
+        or _first(customer, "user_id")
         or _first(data, "customer_user_id", "buyer_user_id", "user_id"),
-        "country": _first(nested, "country") or _first(customer, "country")
-        or _first(data, "ship_country", "ship_country_code", "country", "country_name",
-                  "destination_country", "country_code"),
+        "country": _first(nested, "country", "country_name", "country_code")
+        or _first(customer, "country", "country_name", "country_code")
+        or _first(shipping_addr, "country", "country_name", "country_code")
+        or _first(address_dict, "country", "country_name", "country_code")
+        or _first(
+            data,
+            "ship_country",
+            "ship_country_code",
+            "country",
+            "country_name",
+            "destination_country",
+            "country_code",
+        ),
     }
 
 
@@ -139,18 +159,52 @@ def _weight(data: Dict[str, Any]) -> Optional[str]:
 def normalize_quote_detail(data: Dict[str, Any], quote_id: Optional[str] = None) -> Dict[str, Any]:
     quote_id = quote_id_of(data) or (str(quote_id) if quote_id else None)
     buyer = _buyer(data)
-    city = _first(data, "ship_city", "city")
-    region = _first(data, "ship_region", "region", "state")
-    postcode = _first(data, "ship_post_code", "post_code", "postcode", "zip", "zip_code")
-    city_state_zip = ", ".join(str(x) for x in (city, " ".join(str(x) for x in (region, postcode) if _present(x)) or None) if _present(x)) or None
-    street = " ".join(str(x) for x in (_first(data, "ship_street_1", "street_1", "street"),
-                                       _first(data, "ship_street_2", "street_2")) if _present(x)) or None
+    shipping_addr = data.get("shipping_address") if isinstance(data.get("shipping_address"), dict) else {}
+    address_dict = data.get("address") if isinstance(data.get("address"), dict) else {}
+    city = _first(shipping_addr, "city") or _first(address_dict, "city") or _first(data, "ship_city", "city")
+    region = _first(shipping_addr, "region", "state") or _first(address_dict, "region", "state") or _first(data, "ship_region", "region", "state")
+    postcode = (
+        _first(shipping_addr, "post_code", "postcode", "zip", "zip_code")
+        or _first(address_dict, "post_code", "postcode", "zip", "zip_code")
+        or _first(data, "ship_post_code", "post_code", "postcode", "zip", "zip_code")
+    )
+    city_state_zip = (
+        _first(shipping_addr, "city_state_zip")
+        or _first(address_dict, "city_state_zip")
+        or (
+            ", ".join(
+                str(x)
+                for x in (city, " ".join(str(x) for x in (region, postcode) if _present(x)) or None)
+                if _present(x)
+            )
+            or None
+        )
+    )
+    street = (
+        _first(shipping_addr, "street")
+        or _first(address_dict, "street")
+        or (
+            " ".join(
+                str(x)
+                for x in (
+                    _first(shipping_addr, "street_1") or _first(address_dict, "street_1") or _first(data, "ship_street_1", "street_1", "street"),
+                    _first(shipping_addr, "street_2") or _first(address_dict, "street_2") or _first(data, "ship_street_2", "street_2"),
+                )
+                if _present(x)
+            )
+            or None
+        )
+    )
     address = None
-    if any(_present(x) for x in (street, city_state_zip, buyer["country"])):
+    if any(_present(x) for x in (street, city_state_zip, postcode, buyer["country"])):
         address = {
-            "name": buyer["name"], "street": street, "city_state_zip": city_state_zip,
-            "country": buyer["country"], "phone": _first(data, "ship_phone", "phone"),
-            "post_code": postcode, "country_code": _first(data, "ship_country_code", "country_code"),
+            "name": buyer["name"],
+            "street": street,
+            "city_state_zip": city_state_zip,
+            "country": buyer["country"],
+            "phone": _first(shipping_addr, "phone") or _first(address_dict, "phone") or _first(data, "ship_phone", "phone"),
+            "post_code": postcode,
+            "country_code": _first(shipping_addr, "country_code") or _first(address_dict, "country_code") or _first(data, "ship_country_code", "country_code"),
         }
     items = data.get("items")
     line_items = _first(data, "line_items", "lots_detail") or (items if isinstance(items, list) else [])
@@ -162,7 +216,7 @@ def normalize_quote_detail(data: Dict[str, Any], quote_id: Optional[str] = None)
         if _present(_first(data, "total_quantity", "item_count", "quantity"))
         else (items if not isinstance(items, list) else str(len(items))),
         "weight": _weight(data),
-        "subtotal": _first(data, "sub_total", "subtotal", "cart_total", "base_sub_total"),
+        "subtotal": _first(data, "sub_total", "subtotal", "items_total", "item_total", "cart_total", "base_sub_total"),
         "shipping": _first(data, "shipping_quote", "quote_amount", "ship_total", "shipping"),
         "tax": _first(data, "tax_amount", "tax"),
         "total": _first(data, "base_order_total", "total", "order_total"),
