@@ -30,6 +30,10 @@ class _BrickOwlAutomation(BrowserAutomation):
     AUTH_SUCCESS_SELECTOR = "#dLabel .hello"
     # Run in headed (visible) mode to avoid Cloudflare bot detection
     AUTOMATION_HEADED = True
+    # A managed Cloudflare challenge can take most of a minute to
+    # auto-clear; poll the auth check instead of one immediate look.
+    AUTH_CHALLENGE_ATTEMPTS = 25
+    AUTH_CHALLENGE_POLL_MS = 3000
     # Non-interactive credential-fill login, matching the live Brick Owl login
     # form (inputs are named ``main_identifier`` / ``main_password`` and the
     # submit control is ``bottom_op``). Declaring all five hooks makes
@@ -54,9 +58,18 @@ class _BrickOwlAutomation(BrowserAutomation):
 
         from cli_tools_shared.config import read_cli_tool_secret
 
-        # Give Cloudflare time to automatically pass the challenge in headed mode
-        # (the "Verifying you are human" interstitial typically takes 3-5 seconds)
-        page.wait_for_timeout(5000)
+        # Give Cloudflare time to automatically pass the challenge in headed
+        # mode. It often clears in seconds, but the browser-automation skill
+        # has a verified case taking up to about 45 seconds, so wait for the
+        # login controls instead of declaring a block at five seconds.
+        deadline = time.time() + 75
+        while time.time() < deadline:
+            if self._check_auth(page):
+                return
+            locator = page.locator(self.AUTH_LOGIN_USERNAME_SELECTOR)
+            if locator.count() == 1 and locator.first.is_visible():
+                break
+            page.wait_for_timeout(3000)
 
         # Verify controls are present
         controls = (
@@ -96,13 +109,13 @@ class _BrickOwlAutomation(BrowserAutomation):
             controls[-1][1].first.click()
 
             # Wait for page to process login (human-like polling interval)
-            deadline = time.time() + 30
+            deadline = time.time() + 90
             while time.time() < deadline:
                 page.wait_for_timeout(1000)
                 if self._check_auth(page):
                     return
             raise BrowserAutomationError(
-                "Brick Owl login did not reach an authenticated state within 30 seconds."
+                "Brick Owl login did not reach an authenticated state within 90 seconds."
             )
         finally:
             username = None

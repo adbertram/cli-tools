@@ -705,7 +705,7 @@ class BrowserAutomation:
             page = self.get_page(self.AUTH_CHECK_URL)
             if not self.AUTH_COOKIE_PATTERNS:
                 page.wait_for_timeout(2000)
-            result = self._check_auth(page)
+            result = self._check_auth_settled(page)
             available = self._check_available(page) if result else True
             logger.debug("is_authenticated: live check result=%s available=%s", result, available)
             if result:

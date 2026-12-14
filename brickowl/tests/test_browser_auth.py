@@ -118,3 +118,19 @@ def test_get_user_id_uses_current_user_links_when_me_route_does_not_redirect(mon
 
     assert browser.get_user_id() == "992223"
     assert browser._user_id == "992223"
+
+
+def test_cloudflare_challenge_gets_time_to_auto_clear():
+    assert _BrickOwlAutomation.AUTH_CHALLENGE_ATTEMPTS == 25
+    assert _BrickOwlAutomation.AUTH_CHALLENGE_POLL_MS == 3000
+
+
+def test_browser_user_agent_is_the_derived_real_chrome_ua(monkeypatch):
+    monkeypatch.setattr(
+        "brickowl_cli.config.derive_real_chrome_user_agent",
+        lambda: "Mozilla/5.0 Chrome/158.0.0.0 Safari/537.36",
+    )
+    config = Config.__new__(Config)
+    config._get = lambda key: None
+    assert "Headless" not in config.browser_user_agent
+    assert config.browser_user_agent.endswith("Safari/537.36")
