@@ -25,14 +25,29 @@ _TERMINAL_FAIL = {"failed", "cancelled", "incomplete", "budget_exceeded"}
 
 
 def _get_interaction_text(interaction) -> Optional[str]:
-    """Return the synthesized research text from a completed interaction.
+    """Return the full synthesized research text from a completed interaction.
 
-    The SDK's ``Interaction.output_text`` property collects the trailing run of
-    text from the model-output steps (the new "steps" schema). Returns ``None``
-    when no text content is present so callers can branch on emptiness.
+    Deep Research reports span several ``model_output`` steps whose content
+    interleaves ``text`` items with generated chart ``image`` items. The SDK's
+    ``Interaction.output_text`` keeps only the trailing run of text and stops at
+    the first image, which drops most of the report. Instead, join every text
+    item from the ``model_output`` steps after the last ``user_input`` step.
+    Returns ``None`` when no text content is present.
     """
-    text = getattr(interaction, "output_text", None)
-    return text or None
+    steps = list(interaction.steps or [])
+    for index in range(len(steps) - 1, -1, -1):
+        if getattr(steps[index], "type", None) == "user_input":
+            steps = steps[index + 1:]
+            break
+    parts = []
+    for step in steps:
+        if getattr(step, "type", None) != "model_output":
+            continue
+        for item in getattr(step, "content", None) or []:
+            text = getattr(item, "text", None) if getattr(item, "type", None) == "text" else None
+            if text:
+                parts.append(text)
+    return "\n\n".join(parts) or None
 
 
 def _format_interaction_error(interaction) -> str:

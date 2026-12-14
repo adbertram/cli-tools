@@ -7,8 +7,18 @@ class _Interactions:
     def __init__(self) -> None:
         self._polls = iter(
             [
-                SimpleNamespace(status="in_progress", output_text=None),
-                SimpleNamespace(status="completed", output_text="# Final research\n\nCited result."),
+                SimpleNamespace(status="in_progress", steps=[]),
+                SimpleNamespace(
+                    status="completed",
+                    steps=[
+                        SimpleNamespace(type="user_input", content=[SimpleNamespace(type="text", text="Research topic")]),
+                        SimpleNamespace(type="model_output", content=[SimpleNamespace(type="text", text="# Final research")]),
+                        SimpleNamespace(
+                            type="model_output",
+                            content=[SimpleNamespace(type="image", data="x"), SimpleNamespace(type="text", text="Cited result.")],
+                        ),
+                    ],
+                ),
             ]
         )
 
