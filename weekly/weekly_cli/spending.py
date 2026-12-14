@@ -86,12 +86,17 @@ def update(config, transaction_id, amount=None, title=None, category=None):
         http, url, headers, data = client_context(config)
         original = get_document(http, url, headers, data['user_id'], transaction_id)
         existing = original['fields']
-        if existing.get('target', {}).get('stringValue') != 'SAFE_TO_SPEND' or 'transferDirection' in existing:
+        reviewing = (existing.get('target', {}).get('stringValue') == 'INITIAL'
+                     and category is not None and amount is None and title is None
+                     and '__plaidTx' in existing)
+        if (existing.get('target', {}).get('stringValue') != 'SAFE_TO_SPEND' and not reviewing) or 'transferDirection' in existing:
             raise ClientError('Only non-transfer safe-to-spend entries can be edited')
         if (amount is not None or title is not None) and (existing.get('isCash', {}).get('booleanValue') is not True or '__plaidTx' in existing):
             raise ClientError('Amount and title can only be edited on manual entries')
         if category is not None:
             fields['tagId'] = {'stringValue': category_id(config, category)}
+        if reviewing:
+            fields['target'] = {'stringValue': 'SAFE_TO_SPEND'}
         params = [('currentDocument.updateTime', original['updateTime'])] + [('updateMask.fieldPaths', key) for key in fields]
         result = check_response(http.patch(url + '/' + quote(transaction_id, safe=''), headers=headers, params=params, json={'fields': fields}, timeout=30, allow_redirects=False))
         if result.get('name') != original['name'] or not isinstance(result.get('fields'),dict):

@@ -88,7 +88,7 @@ def encode_value(value):
     if isinstance(value, str): return {'stringValue': value}
     if isinstance(value, int): return {'integerValue': str(value)}
     if isinstance(value, float): return {'doubleValue': value}
-    if isinstance(value, dict): return {'mapValue': {'fields': {key: encode_value(item) for key, item in value.items()}}}
+    if isinstance(value, dict): return {'mapValue': {'fields': {key: encode_value(item) for key, item in value.items()}} if value else {}}
     raise ClientError('Unsupported Weekly document value')
 
 
