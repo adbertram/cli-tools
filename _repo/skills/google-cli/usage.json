@@ -1,8 +1,8 @@
 {
   "tool": "google",
   "description": "CLI interface for Google Workspace APIs",
-  "discovered_at": "2026-11-24T17:17:20Z",
-  "total_commands": 115,
+  "discovered_at": "2026-12-15T19:36:03Z",
+  "total_commands": 116,
   "global_options": [
     {
       "name": "--version",
@@ -2202,6 +2202,50 @@
               "required": false,
               "help": "Properties to include in output",
               "short": "-p"
+            },
+            {
+              "name": "--profile",
+              "type": "TEXT",
+              "required": false,
+              "help": "Profile name"
+            }
+          ]
+        },
+        "upload": {
+          "help": "Upload a local file to Drive as a new file, or replace an existing file's content in place.",
+          "arguments": [
+            {
+              "name": "file",
+              "type": "TEXT",
+              "required": true,
+              "help": "Local file to upload"
+            }
+          ],
+          "options": [
+            {
+              "name": "--name",
+              "type": "TEXT",
+              "required": false,
+              "help": "Drive file name (default: local filename; with --replace, renames the file)"
+            },
+            {
+              "name": "--parent",
+              "type": "TEXT",
+              "required": false,
+              "help": "Folder ID (My Drive or Shared Drive) to create the file in"
+            },
+            {
+              "name": "--replace",
+              "type": "TEXT",
+              "required": false,
+              "help": "Existing file ID or URL whose content is replaced in place (id, link, folder and sharing kept)"
+            },
+            {
+              "name": "--as-google-doc",
+              "type": "bool",
+              "required": false,
+              "help": "Convert to a native Google Doc on import (.docx, .html)",
+              "takes_value": false
             },
             {
               "name": "--profile",

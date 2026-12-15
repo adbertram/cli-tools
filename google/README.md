@@ -188,6 +188,18 @@ google drive create-folder --name "Reports" --parent <folder-id>
 
 # Move a file into a folder, removing it from all its current parents
 google drive move <file-id-or-url> --to <folder-id>
+
+# Upload a local file as a new Drive file (name defaults to the local filename);
+# prints the same JSON record as `drive get`
+google drive upload ./report.pdf
+google drive upload ./report.pdf --name "Q4 report" --parent <folder-id>   # My Drive or Shared Drive folder
+
+# Convert on import to a native Google Doc (.docx or .html)
+google drive upload ./report.docx --as-google-doc
+
+# Replace an existing file's content in place (id, link, folder and sharing kept).
+# --name renames it; --parent and --as-google-doc are refused. A native Google Doc stays one.
+google drive upload ./report.docx --replace <file-id-or-url>
 ```
 
 ### Google Sheets

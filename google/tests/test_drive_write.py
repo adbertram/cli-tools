@@ -1,4 +1,4 @@
-"""Drive copy, create-folder and move build the right API calls and print the documented JSON."""
+"""Drive copy, create-folder, move and upload build the right API calls and print the documented JSON."""
 import json
 from types import SimpleNamespace
 
@@ -20,7 +20,8 @@ class FakeFiles:
 
     def _call(self, method, kwargs):
         self.calls.append((method, kwargs))
-        return SimpleNamespace(execute=lambda: self.responses[method])
+        response = self.responses[method]
+        return SimpleNamespace(execute=lambda: response, next_chunk=lambda: (None, response))
 
     def copy(self, **kwargs):
         return self._call("copy", kwargs)
@@ -120,3 +121,76 @@ def test_move_never_removes_destination_parent(monkeypatch):
 ])
 def test_parse_drive_id(value, expected):
     assert drive.parse_drive_id(value) == expected
+
+
+DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+DOC = "application/vnd.google-apps.document"
+RECORD = {"id": "new1", "name": "report.docx", "mimeType": "x", "parents": ["root"], "webViewLink": "https://x/new1"}
+
+
+def _local(tmp_path, name="report.docx"):
+    path = tmp_path / name
+    path.write_bytes(b"data")
+    return str(path)
+
+
+def test_upload_creates_file_named_after_local_file(monkeypatch, tmp_path):
+    fake = _fake(monkeypatch, {"create": RECORD})
+    result = CliRunner().invoke(drive.app, ["upload", _local(tmp_path)])
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout) == RECORD
+    (method, kwargs), = fake.calls
+    assert method == "create"
+    assert kwargs["body"] == {"name": "report.docx"}
+    assert kwargs["media_body"].mimetype() == DOCX
+    assert kwargs["fields"] == drive.FILE_FIELDS
+    assert kwargs["supportsAllDrives"] is True
+
+
+def test_upload_as_google_doc_with_name_and_parent(monkeypatch, tmp_path):
+    fake = _fake(monkeypatch, {"create": {**RECORD, "mimeType": DOC}})
+    result = CliRunner().invoke(drive.app, [
+        "upload", _local(tmp_path), "--as-google-doc", "--name", "Report", "--parent", FOLDER_A])
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout)["mimeType"] == DOC
+    (_, kwargs), = fake.calls
+    assert kwargs["body"] == {"name": "Report", "mimeType": DOC, "parents": [FOLDER_A]}
+    assert kwargs["media_body"].mimetype() == DOCX
+
+
+def test_upload_replace_updates_in_place_from_url(monkeypatch, tmp_path):
+    fake = _fake(monkeypatch, {"update": {**RECORD, "id": FILE_ID}})
+    url = f"https://docs.google.com/document/d/{FILE_ID}/edit"
+    result = CliRunner().invoke(drive.app, ["upload", _local(tmp_path), "--replace", url, "--name", "Renamed"])
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout)["id"] == FILE_ID
+    (method, kwargs), = fake.calls
+    assert method == "update"
+    assert kwargs["fileId"] == FILE_ID
+    assert kwargs["body"] == {"name": "Renamed"}
+    assert kwargs["media_body"].mimetype() == DOCX
+
+
+def test_upload_replace_without_name_keeps_name(monkeypatch, tmp_path):
+    fake = _fake(monkeypatch, {"update": RECORD})
+    assert CliRunner().invoke(drive.app, ["upload", _local(tmp_path), "--replace", FILE_ID]).exit_code == 0
+    assert fake.calls[0][1]["body"] == {}
+
+
+@pytest.mark.parametrize("extra", [["--parent", FOLDER_A], ["--as-google-doc"]])
+def test_upload_replace_refuses_create_only_options(monkeypatch, tmp_path, extra):
+    fake = _fake(monkeypatch, {})
+    result = CliRunner().invoke(drive.app, ["upload", _local(tmp_path), "--replace", FILE_ID, *extra])
+    assert result.exit_code == 1
+    assert extra[0] in result.stderr
+    assert fake.calls == []
+
+
+def test_upload_missing_or_non_regular_file_refused_before_api_call(monkeypatch, tmp_path):
+    calls = []
+    monkeypatch.setattr(drive, "get_client", lambda **kwargs: calls.append(kwargs))
+    for path in (str(tmp_path / "nope.docx"), str(tmp_path)):
+        result = CliRunner().invoke(drive.app, ["upload", path])
+        assert result.exit_code == 1
+        assert "Not a regular file" in result.stderr
+    assert calls == []

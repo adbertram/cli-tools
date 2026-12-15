@@ -7,12 +7,15 @@ COMMAND_CREDENTIALS = {
     "copy": ["custom"],
     "create-folder": ["custom"],
     "move": ["custom"],
+    "upload": ["custom"],
 }
 
+import os
 import re
 import typer
 from typing import Optional, List
 from googleapiclient.errors import HttpError
+from googleapiclient.http import MediaFileUpload
 from ..client import get_client, DRIVE_ALL_DRIVES, DRIVE_LIST_ALL_DRIVES
 from ..properties import parse_properties
 from cli_tools_shared.output import command, print_json, print_table, handle_error, print_success, print_error
@@ -20,6 +23,9 @@ from cli_tools_shared.filters import apply_filters as _client_side_filter_refere
 from ..filter_translator import translate_drive_filters
 
 app = typer.Typer(help="Manage Google Drive files")
+
+FILE_FIELDS = "id, name, mimeType, createdTime, modifiedTime, size, parents, webViewLink, shortcutDetails"
+GOOGLE_DOC_MIME = "application/vnd.google-apps.document"
 
 # Google Drive IDs are URL-safe base64-ish tokens; anything else would build a
 # malformed ``q`` clause, so reject it before the API request is made.
@@ -124,7 +130,7 @@ def drive_get(
 
         file = service.files().get(
             fileId=file_id,
-            fields="id, name, mimeType, createdTime, modifiedTime, size, parents, webViewLink, shortcutDetails",
+            fields=FILE_FIELDS,
             **DRIVE_ALL_DRIVES,
         ).execute()
 
@@ -327,6 +333,62 @@ def drive_move(
             "name": moved.get("name"),
             "parents": moved.get("parents"),
         })
+
+    except HttpError as e:
+        print_error(f"HTTP error: {e}")
+        raise typer.Exit(1)
+    except Exception as e:
+        raise typer.Exit(handle_error(e))
+
+
+@app.command("upload")
+@command
+def drive_upload(
+    file: str = typer.Argument(..., help="Local file to upload"),
+    name: Optional[str] = typer.Option(None, "--name", help="Drive file name (default: local filename; with --replace, renames the file)"),
+    parent: Optional[str] = typer.Option(None, "--parent", help="Folder ID (My Drive or Shared Drive) to create the file in"),
+    replace: Optional[str] = typer.Option(None, "--replace", help="Existing file ID or URL whose content is replaced in place (id, link, folder and sharing kept)"),
+    as_google_doc: bool = typer.Option(False, "--as-google-doc", help="Convert to a native Google Doc on import (.docx, .html)"),
+    profile: Optional[str] = typer.Option(None, "--profile", help="Profile name"),
+):
+    """Upload a local file to Drive as a new file, or replace an existing file's content in place."""
+    if not os.path.isfile(file):
+        print_error(f"Not a regular file: {file}")
+        raise typer.Exit(1)
+    if replace and parent:
+        print_error("--parent cannot be combined with --replace; use `google drive move` to relocate an existing file")
+        raise typer.Exit(1)
+    if replace and as_google_doc:
+        print_error("--as-google-doc applies to new files only; --replace keeps the existing file's type (a native Google Doc stays one)")
+        raise typer.Exit(1)
+
+    try:
+        client = get_client(profile=profile)
+        files = client.get_drive_service().files()
+        media = MediaFileUpload(file, resumable=True)
+        body = {}
+        if name:
+            body["name"] = name
+
+        if replace:
+            file_id = parse_drive_id(replace)
+            request = files.update(
+                fileId=file_id, body=body, media_body=media, fields=FILE_FIELDS, **DRIVE_ALL_DRIVES,
+            )
+        else:
+            body.setdefault("name", os.path.basename(file))
+            if parent:
+                body["parents"] = [parent]
+            if as_google_doc:
+                body["mimeType"] = GOOGLE_DOC_MIME
+            request = files.create(
+                body=body, media_body=media, fields=FILE_FIELDS, **DRIVE_ALL_DRIVES,
+            )
+
+        uploaded = None
+        while uploaded is None:
+            _, uploaded = request.next_chunk()
+        print_json(uploaded)
 
     except HttpError as e:
         print_error(f"HTTP error: {e}")
