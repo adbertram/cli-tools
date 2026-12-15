@@ -211,7 +211,12 @@ class ModuleSubmission:
 
     def upload_video(self, path, module, existing=None, index=0):
         path = Path(path)
-        signature = self.request('POST', CONTENT + 'v2/signature', json={'originalFileName': path.name})
+        # The portal names the module (and, for a replacement, the clip) by GUID; without them the signature
+        # endpoint refuses with HTTP 403 "You do not have permission to upload a clip for this module".
+        body = {'originalFileName': path.name, 'moduleId': module['guid']}
+        if existing:
+            body['clipId'] = existing['guid']
+        signature = self.request('POST', CONTENT + 'v2/signature', json=body)
         required = {'key', 'credential', 'date', 'signature', 'policy', 'guid', 'bucket'}
         if not required <= signature.keys():
             raise ClientError('Incomplete Pluralsight S3 upload signature.')

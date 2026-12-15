@@ -180,13 +180,14 @@ def test_video_upload_uses_proven_signature_and_create_contract(tmp_path, monkey
     uploads = []
     monkeypatch.setattr(requests, 'post', lambda url, **kw: uploads.append((url, kw)) or Response())
     transport.upload_video(path, {'guid': 'module-guid'}, index=2)
-    assert calls[0][2]['json'] == {'originalFileName': path.name}
+    assert calls[0][2]['json'] == {'originalFileName': path.name, 'moduleId': 'module-guid'}
     assert calls[1][2]['json'] == {'uploadGuid': 'upload-guid', 'originalFileName': path.name, 'moduleGuid': 'module-guid', 'order': 2}
     assert calls[1][1].endswith('/v2/clip')
     assert uploads[0][0] == signature['bucket']
     assert 'Authorization' not in uploads[0][1]['headers']
     transport.upload_video(path, {'guid': 'module-guid'}, existing={'guid': 'existing-guid'})
     assert calls[-1][0] == 'PUT' and calls[-1][1].endswith('/v1/clip/existing-guid/video')
+    assert calls[-2][2]['json'] == {'originalFileName': path.name, 'moduleId': 'module-guid', 'clipId': 'existing-guid'}
 
 
 def test_failed_video_upload_never_creates_clip(tmp_path, monkeypatch):
