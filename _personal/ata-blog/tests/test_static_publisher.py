@@ -2832,3 +2832,86 @@ def test_schedule_rejects_a_sponsored_post_when_terms_lack_the_sponsored_tag(pub
         client.publish_article(PAGE_ID, auto_schedule=True)
 
     _assert_nothing_written(client, counters)
+
+
+def test_preview_receipt_fetch_retries_cloudflare_read_after_create_404(monkeypatch):
+    client = object.__new__(AtaBlogClient)
+    source_revision = "a" * 64
+    idempotency_key = "b" * 64
+    created = _preview_deployment_payload(
+        idempotency_key=idempotency_key,
+        source_revision=source_revision,
+    )
+    created["latest_stage"] = {"name": "queued", "status": "active"}
+    completed = _preview_deployment_payload(
+        idempotency_key=idempotency_key,
+        source_revision=source_revision,
+    )
+    not_found = (
+        "Pages preview receipt fetch failed (exit 1): Error: API request failed "
+        "(404): The deployment ID you have specified does not exist. Update the "
+        "deployment ID and try again."
+    )
+    gets = []
+
+    def run(command, **_kwargs):
+        if command[1:4] == ["pages", "deployments", "list"]:
+            return SimpleNamespace(stdout="[]")
+        if command[1:4] == ["pages", "deployments", "create"]:
+            return SimpleNamespace(stdout=json.dumps(created))
+        assert command[1:4] == ["pages", "deployments", "get"]
+        gets.append(command)
+        if len(gets) < 3:
+            raise ClientError(not_found)
+        return SimpleNamespace(stdout=json.dumps(completed))
+
+    monkeypatch.setattr(client, "_run_checked_command", run)
+    monkeypatch.setattr(client_module.time, "sleep", lambda _seconds: None)
+
+    result = client._deploy_static_preview(idempotency_key, source_revision, "ata-static-testrelease0000")
+
+    assert result["deployment_id"] == PREVIEW_DEPLOYMENT_ID
+    assert len(gets) == 3
+
+
+def test_preview_receipt_fetch_404_is_bounded_and_other_errors_fail_fast(monkeypatch):
+    client = object.__new__(AtaBlogClient)
+    clock = [0.0]
+    calls = []
+
+    def sleep(seconds):
+        clock[0] += seconds
+
+    monkeypatch.setattr(client_module.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(client_module.time, "sleep", sleep)
+    monkeypatch.setattr(client_module, "STATIC_PAGES_POLL_TIMEOUT_SECONDS", 6)
+    monkeypatch.setattr(client_module, "STATIC_PAGES_POLL_INTERVAL_SECONDS", 2)
+
+    def always_404(command, **_kwargs):
+        calls.append(command)
+        raise ClientError(
+            "Pages preview receipt fetch failed (exit 1): Error: API request failed "
+            "(404): The deployment ID you have specified does not exist."
+        )
+
+    monkeypatch.setattr(client, "_run_checked_command", always_404)
+    with pytest.raises(ClientError, match="did not reach success within 6 seconds.*not_found"):
+        client._wait_for_static_preview(
+            PREVIEW_DEPLOYMENT_ID,
+            branch="b",
+            commit_hash="c" * 40,
+            commit_message="m",
+        )
+    assert len(calls) == 3
+
+    def forbidden(command, **_kwargs):
+        raise ClientError("Pages preview receipt fetch failed (exit 1): API request failed (403): nope")
+
+    monkeypatch.setattr(client, "_run_checked_command", forbidden)
+    with pytest.raises(ClientError, match=r"\(403\)"):
+        client._wait_for_static_preview(
+            PREVIEW_DEPLOYMENT_ID,
+            branch="b",
+            commit_hash="c" * 40,
+            commit_message="m",
+        )

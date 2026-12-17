@@ -98,6 +98,12 @@ def _canonical_json_bytes(value: Any) -> bytes:
     ).encode("utf-8")
 
 
+def _is_pages_deployment_not_found(exc: Exception) -> bool:
+    """True for the Pages API 404 returned for a deployment id that is not visible yet."""
+    message = str(exc)
+    return "(404)" in message and "deployment ID you have specified does not exist" in message
+
+
 def _artifact_sha256(value: Any) -> str:
     """Return the P05 canonical artifact hash for a JSON value."""
     return hashlib.sha256(_canonical_json_bytes(value)).hexdigest()
@@ -2261,18 +2267,27 @@ class AtaBlogClient:
                     f"within {STATIC_PAGES_POLL_TIMEOUT_SECONDS} seconds; "
                     f"observed statuses: {observed}"
                 )
-            result = self._run_checked_command(
-                [
-                    "cloudflare",
-                    "pages",
-                    "deployments",
-                    "get",
-                    STATIC_PAGES_PROJECT,
-                    deployment_id,
-                ],
-                timeout=max(1, min(300, int(remaining))),
-                label="Pages preview receipt fetch",
-            )
+            try:
+                result = self._run_checked_command(
+                    [
+                        "cloudflare",
+                        "pages",
+                        "deployments",
+                        "get",
+                        STATIC_PAGES_PROJECT,
+                        deployment_id,
+                    ],
+                    timeout=max(1, min(300, int(remaining))),
+                    label="Pages preview receipt fetch",
+                )
+            except ClientError as exc:
+                # Cloudflare read-after-create lag: a freshly created deployment
+                # id can 404 for a few seconds. Poll until the deadline.
+                if not _is_pages_deployment_not_found(exc):
+                    raise
+                observed_statuses.append("not_found")
+                time.sleep(min(STATIC_PAGES_POLL_INTERVAL_SECONDS, remaining))
+                continue
             deployment = self._parse_checked_command_json(
                 result,
                 "Pages preview receipt fetch",
@@ -2608,18 +2623,26 @@ class AtaBlogClient:
                     f"success within {STATIC_PAGES_POLL_TIMEOUT_SECONDS} seconds; "
                     f"observed statuses: {observed}"
                 )
-            result = self._run_checked_command(
-                [
-                    "cloudflare",
-                    "pages",
-                    "deployments",
-                    "get",
-                    STATIC_PAGES_PROJECT,
-                    deployment_id,
-                ],
-                timeout=max(1, min(300, int(remaining))),
-                label="Pages production receipt fetch",
-            )
+            try:
+                result = self._run_checked_command(
+                    [
+                        "cloudflare",
+                        "pages",
+                        "deployments",
+                        "get",
+                        STATIC_PAGES_PROJECT,
+                        deployment_id,
+                    ],
+                    timeout=max(1, min(300, int(remaining))),
+                    label="Pages production receipt fetch",
+                )
+            except ClientError as exc:
+                # Same Cloudflare read-after-create lag as the preview fetch.
+                if not _is_pages_deployment_not_found(exc):
+                    raise
+                observed_statuses.append("not_found")
+                time.sleep(min(STATIC_PAGES_POLL_INTERVAL_SECONDS, remaining))
+                continue
             deployment = self._parse_checked_command_json(
                 result,
                 "Pages production receipt fetch",
