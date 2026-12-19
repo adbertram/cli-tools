@@ -200,6 +200,14 @@ google drive upload ./report.docx --as-google-doc
 # Replace an existing file's content in place (id, link, folder and sharing kept).
 # --name renames it; --parent and --as-google-doc are refused. A native Google Doc stays one.
 google drive upload ./report.docx --replace <file-id-or-url>
+
+# List the comments and replies on a file (read-only). Reads every page, skips deleted ones.
+# Each comment: id, author, authorIsMe, createdTime, modifiedTime, resolved, quotedText,
+# content, replies[{id, author, authorIsMe, createdTime, modifiedTime, content, action}]
+google drive comments <file-id-or-url>
+google drive comments <file-id-or-url> --since 2026-12-01T00:00:00Z   # comment or any reply created/changed after (offset required)
+google drive comments <file-id-or-url> --filter "resolved:eq:false" --table
+google drive comments <file-id-or-url> --properties id,author,content --limit 20
 ```
 
 ### Google Sheets

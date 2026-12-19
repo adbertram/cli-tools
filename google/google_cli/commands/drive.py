@@ -8,10 +8,12 @@ COMMAND_CREDENTIALS = {
     "create-folder": ["custom"],
     "move": ["custom"],
     "upload": ["custom"],
+    "comments": ["custom"],
 }
 
 import os
 import re
+from datetime import datetime
 import typer
 from typing import Optional, List
 from googleapiclient.errors import HttpError
@@ -19,7 +21,7 @@ from googleapiclient.http import MediaFileUpload
 from ..client import get_client, DRIVE_ALL_DRIVES, DRIVE_LIST_ALL_DRIVES
 from ..properties import parse_properties
 from cli_tools_shared.output import command, print_json, print_table, handle_error, print_success, print_error
-from cli_tools_shared.filters import apply_filters as _client_side_filter_reference
+from cli_tools_shared.filters import apply_filters, apply_properties_filter, FilterValidationError
 from ..filter_translator import translate_drive_filters
 
 app = typer.Typer(help="Manage Google Drive files")
@@ -390,6 +392,118 @@ def drive_upload(
             _, uploaded = request.next_chunk()
         print_json(uploaded)
 
+    except HttpError as e:
+        print_error(f"HTTP error: {e}")
+        raise typer.Exit(1)
+    except Exception as e:
+        raise typer.Exit(handle_error(e))
+
+
+COMMENT_FIELDS = (
+    "nextPageToken, comments(id, author(displayName, me), createdTime, modifiedTime, "
+    "resolved, deleted, content, quotedFileContent(value), "
+    "replies(id, author(displayName, me), createdTime, modifiedTime, content, action, deleted))"
+)
+COMMENT_FILTERABLE_FIELDS = (
+    "id", "author", "authorIsMe", "createdTime", "modifiedTime", "resolved", "quotedText", "content",
+)
+COMMENT_TABLE_COLUMNS = ["id", "author", "resolved", "modifiedTime", "content"]
+
+
+def _parse_since(value: str) -> datetime:
+    """Parse an ISO 8601 time that carries an explicit UTC offset (or Z)."""
+    try:
+        since = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        raise typer.BadParameter(f"{value!r} is not an ISO 8601 time", param_hint="'--since'")
+    if since.tzinfo is None:
+        raise typer.BadParameter(
+            f"{value!r} has no UTC offset; use e.g. 2026-12-01T00:00:00Z", param_hint="'--since'"
+        )
+    return since
+
+
+def _after(since: datetime, *times: Optional[str]) -> bool:
+    return any(t and datetime.fromisoformat(t.replace("Z", "+00:00")) > since for t in times)
+
+
+def _normalize_comment(comment: dict) -> dict:
+    author = comment.get("author", {})
+    return {
+        "id": comment["id"],
+        "author": author.get("displayName"),
+        "authorIsMe": bool(author.get("me")),
+        "createdTime": comment.get("createdTime"),
+        "modifiedTime": comment.get("modifiedTime"),
+        "resolved": bool(comment.get("resolved")),
+        "quotedText": comment.get("quotedFileContent", {}).get("value"),
+        "content": comment.get("content"),
+        "replies": [
+            {
+                "id": reply["id"],
+                "author": reply.get("author", {}).get("displayName"),
+                "authorIsMe": bool(reply.get("author", {}).get("me")),
+                "createdTime": reply.get("createdTime"),
+                "modifiedTime": reply.get("modifiedTime"),
+                "content": reply.get("content"),
+                "action": reply.get("action"),
+            }
+            for reply in comment.get("replies", [])
+            if not reply.get("deleted")
+        ],
+    }
+
+
+@app.command("comments")
+@command
+def drive_comments(
+    file_id_or_url: str = typer.Argument(..., help="File ID or URL (e.g. a Google Doc)"),
+    since: Optional[str] = typer.Option(None, "--since", help="Only comments created or changed (comment or any reply) after this ISO 8601 time with offset, e.g. 2026-12-01T00:00:00Z"),
+    limit: int = typer.Option(100, "--limit", "-l", help="Maximum number of comments to list"),
+    table: bool = typer.Option(False, "--table", "-t", help="Display as table"),
+    filter: Optional[List[str]] = typer.Option(None, "--filter", "-f", help="Filter: field:op:value (e.g., resolved:eq:false, author:eq:Jane)"),
+    properties: Optional[List[str]] = typer.Option(None, "--properties", "-p", help="Properties to include in output"),
+    profile: Optional[str] = typer.Option(None, "--profile", help="Profile name"),
+):
+    """List the comments and replies on a Drive file (read-only)."""
+    try:
+        properties = parse_properties(properties)
+        since_time = _parse_since(since) if since else None
+        service = get_client(profile=profile).get_drive_service()
+        file_id = parse_drive_id(file_id_or_url)
+
+        raw = []
+        page_token = None
+        while True:
+            page = service.comments().list(
+                fileId=file_id, pageSize=100, pageToken=page_token, fields=COMMENT_FIELDS,
+            ).execute()
+            raw.extend(c for c in page.get("comments", []) if not c.get("deleted"))
+            page_token = page.get("nextPageToken")
+            if not page_token:
+                break
+
+        comments = [_normalize_comment(c) for c in raw]
+        if since_time:
+            comments = [
+                c for c in comments
+                if _after(since_time, c["createdTime"], c["modifiedTime"],
+                          *(t for r in c["replies"] for t in (r["createdTime"], r["modifiedTime"])))
+            ]
+        comments = apply_filters(comments, filter, allowed_fields=COMMENT_FILTERABLE_FIELDS)[:limit]
+
+        if properties:
+            comments = apply_properties_filter(comments, ",".join(properties))
+
+        if table:
+            columns = properties[:5] if properties else COMMENT_TABLE_COLUMNS
+            print_table(comments, columns, [c.title() for c in columns])
+        else:
+            print_json(comments)
+
+    except FilterValidationError as e:
+        print_error(str(e))
+        raise typer.Exit(1)
     except HttpError as e:
         print_error(f"HTTP error: {e}")
         raise typer.Exit(1)

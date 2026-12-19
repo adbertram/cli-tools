@@ -41,6 +41,7 @@ google <service> <action> [arguments] [options]
 | Create a Drive folder | `google drive create-folder --name "Name" --parent FOLDER_ID` |
 | Move a Drive file | `google drive move FILE_ID_OR_URL --to FOLDER_ID` |
 | Upload a file to Drive | `google drive upload FILE [--name NAME] [--parent FOLDER_ID] [--as-google-doc]` |
+| List comments on a Drive file or Google Doc | `google drive comments FILE_ID_OR_URL [--since ISO_TIME_WITH_OFFSET] [--filter resolved:eq:false] --table` |
 | Replace a Drive file's content in place | `google drive upload FILE --replace FILE_ID_OR_URL [--name NAME]` |
 </quick_start>
 
@@ -56,7 +57,7 @@ This file contains complete command syntax, all arguments, all options, and usag
 - **cloud** -- Google Cloud resources (projects, credentials)
 - **contacts** -- Google Contacts through the People API (list, get)
 - **docs** -- Google Docs (list, get, read, create, export, update, tables)
-- **drive** -- Google Drive files (list, get, search, download, copy, create-folder, move, upload)
+- **drive** -- Google Drive files (list, get, search, download, copy, create-folder, move, upload, comments)
 - **gmail** -- Gmail messages (list, get, read, search, send, archive, trash, draft, draft-get, draft-delete, send-draft, reply, reply-all, labels, filters, download-attachment)
 - **searchconsole** -- Search Console (index, sites, urls)
 - **sheets** -- Google Sheets (list, get, read, create, append, update, clear)

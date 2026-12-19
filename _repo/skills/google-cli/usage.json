@@ -1,8 +1,8 @@
 {
   "tool": "google",
   "description": "CLI interface for Google Workspace APIs",
-  "discovered_at": "2026-12-15T19:36:03Z",
-  "total_commands": 116,
+  "discovered_at": "2026-12-19T15:08:20Z",
+  "total_commands": 117,
   "global_options": [
     {
       "name": "--version",
@@ -1981,6 +1981,61 @@
         }
       ],
       "commands": {
+        "comments": {
+          "help": "List the comments and replies on a Drive file (read-only).",
+          "arguments": [
+            {
+              "name": "file_id_or_url",
+              "type": "TEXT",
+              "required": true,
+              "help": "File ID or URL (e.g. a Google Doc)"
+            }
+          ],
+          "options": [
+            {
+              "name": "--since",
+              "type": "TEXT",
+              "required": false,
+              "help": "Only comments created or changed (comment or any reply) after this ISO 8601 time with offset, e.g. 2026-12-01T00:00:00Z"
+            },
+            {
+              "name": "--limit",
+              "type": "INTEGER",
+              "required": false,
+              "help": "Maximum number of comments to list",
+              "short": "-l",
+              "default": "100"
+            },
+            {
+              "name": "--table",
+              "type": "bool",
+              "required": false,
+              "help": "Display as table",
+              "short": "-t",
+              "takes_value": false
+            },
+            {
+              "name": "--filter",
+              "type": "TEXT",
+              "required": false,
+              "help": "Filter: field:op:value (e.g., resolved:eq:false, author:eq:Jane)",
+              "short": "-f"
+            },
+            {
+              "name": "--properties",
+              "type": "TEXT",
+              "required": false,
+              "help": "Properties to include in output",
+              "short": "-p"
+            },
+            {
+              "name": "--profile",
+              "type": "TEXT",
+              "required": false,
+              "help": "Profile name"
+            }
+          ]
+        },
         "copy": {
           "help": "Copy a file.",
           "usage_instructions": "Copy a Drive file. FILE_ID_OR_URL is required (positional); --name is the copy's name; --parent places it in a folder ID (omit to keep the source's parent). Works in Shared Drives. Prints JSON {id, name, url, parents}.",
