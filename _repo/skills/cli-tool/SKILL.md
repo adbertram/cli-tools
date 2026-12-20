@@ -22,7 +22,7 @@ silently running unmodified.
 </project_overrides>
 
 <agent_routing>
-Service-operation routing stays in the current session: use `<cli-tools-root>/_repo/skills/cli-tool/workflows/skill-router.md`, then load the selected service skill and its adjacent `usage.json`.
+Service-operation routing stays in the current session: use `<cli-tools-root>/_repo/skills/cli-tool/workflows/skill-router.md`, then follow its service-skill instructions, including its CourseCraft exception.
 
 When this skill is invoked for CLI lifecycle work by a parent agent session and the current agent is not `cli-tool-expert`, delegate the lifecycle work to `cli-tool-expert` instead of performing CLI implementation work inline. Pass the complete user request, relevant file paths, constraints, and required validation.
 
@@ -37,7 +37,7 @@ implementation detail. Service CLI skills and CLI lifecycle workflows live under
 `<cli-tools-root>/_repo/skills`; project-specific workflows that merely call a
 CLI belong to the target project's skill scope.
 
-For any request that uses an existing CLI tool, read `<cli-tools-root>/_repo/skills/cli-tool/workflows/skill-router.md` before selecting a service skill. Do not look for the workflow at `<cli-tools-root>/_repo/skills/skill-router.md`. The selected service skill's `SKILL.md` and adjacent `usage.json` are mandatory before running any command.
+For any request that uses an existing CLI tool, read `<cli-tools-root>/_repo/skills/cli-tool/workflows/skill-router.md` before selecting a service skill. Do not look for the workflow at `<cli-tools-root>/_repo/skills/skill-router.md`. Except for the CourseCraft route specified there, the selected service skill's `SKILL.md` and adjacent `usage.json` are mandatory before running any command.
 </skill_router>
 
 <tool_discovery>
@@ -624,12 +624,14 @@ After creating a CLI tool, you MUST update `<cli-tools-root>/_repo/docs/cli_tool
 
 <principle name="Usage JSON Lives In The CLI Skill">
 **The canonical `usage.json` for a service CLI lives in its repo-owned skill
-folder:** `<cli-tools-root>/_repo/skills/<tool>-cli/usage.json`.
+folder:** `<cli-tools-root>/_repo/skills/<tool>-cli/usage.json`, except for the
+CourseCraft route in `workflows/skill-router.md`.
 
 Do not look for the command map in the CLI source folder, package folder,
 runtime profile folder, or installed uv tool directory. Service-operation agents
 must load `<cli-tools-root>/_repo/skills/<tool>-cli/SKILL.md` and consult the
-adjacent `usage.json` before running that CLI. CLI lifecycle workflows that
+adjacent `usage.json` before running that CLI, except for CourseCraft as routed
+in `workflows/skill-router.md`. CLI lifecycle workflows that
 change commands or parameters must refresh that same skill-folder `usage.json`.
 Use `<cli-tools-root>/_repo/skills/cli-tool/scripts/regenerate-usage-json
 <tool>` to refresh it; do not import `cli_test_utils` from ad-hoc Python.

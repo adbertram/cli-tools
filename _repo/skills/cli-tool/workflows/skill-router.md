@@ -10,6 +10,18 @@ Route an existing cli-tools service operation to the repo-owned service skill th
 </skill_locations>
 
 <process>
+## CourseCraft exception
+
+The `coursecraft` CLI is owned by the CourseCraft agent workspace at
+`/Users/adam/Dropbox/GitRepos/Agents/CourseCraft/tools/coursecraft`, not by the
+cli-tools service-skill catalog. For CourseCraft operations, follow the
+CourseCraft workspace's `AGENTS.md` and the applicable CourseCraft project
+skill; use the CLI's live `--help` for syntax not documented there. CourseCraft
+access stays through its CLI and its documented authentication, not direct API
+or database calls. Do not require or create a cli-tools `coursecraft-cli`
+skill or `usage.json`. This route ends here; steps 1 through 7 apply to the
+cli-tools-owned services.
+
 ## Step 1: Use The Repo SSOT
 
 The cli-tools repository skill source of truth is:
@@ -100,8 +112,8 @@ Report the selected service skill path, the command run, and the outcome. If blo
 
 <success_criteria>
 - Existing CLI requests route through this workflow before service-skill loading.
-- The selected service skill path is under `<cli-tools-root>/_repo/skills`.
-- The selected service skill's `SKILL.md` and adjacent `usage.json` are read before command execution.
+- For cli-tools-owned services, the selected service skill path is under `<cli-tools-root>/_repo/skills`, and its `SKILL.md` and adjacent `usage.json` are read before command execution.
+- CourseCraft operations follow the project-owned exception above.
 - CLI lifecycle work is routed back to the lifecycle workflows instead of service-operation skills.
 - No duplicate repo-owned skill root is created.
 </success_criteria>

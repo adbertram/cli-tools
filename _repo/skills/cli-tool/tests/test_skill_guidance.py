@@ -121,12 +121,7 @@ def test_service_router_requires_wrapper_contract_before_raw_syntax():
 
 
 def test_service_router_resolves_exact_cli_bundle_including_symlinks():
-    """Every service skill bundle is `<tool>-cli`; project-scoped ones are symlinks.
-
-    `coursecraft-cli` links into the CourseCraft project, so the router resolves
-    exactly `<normalized-name>-cli` and its fallback listing must follow
-    symlinks (`find -L`) or it hides that bundle.
-    """
+    """The catalog resolves exact names and includes symlinked service skills."""
     text = _read("workflows/skill-router.md")
     skills_root = SKILL_ROOT.parent
 
@@ -134,12 +129,16 @@ def test_service_router_resolves_exact_cli_bundle_including_symlinks():
     assert "find -L" in text
     assert "-name '*-cli'" in text
 
-    coursecraft_skill = skills_root / "coursecraft-cli"
-    assert (coursecraft_skill / "SKILL.md").is_file()
-    assert (coursecraft_skill / "usage.json").is_file()
-
     discovered = sorted(path.parent.name for path in skills_root.glob("*/usage.json"))
     assert all(name.endswith("-cli") for name in discovered)
+
+
+def test_service_router_uses_coursecraft_project_guidance():
+    text = _words(_read("workflows/skill-router.md"))
+    assert "## CourseCraft exception" in text
+    assert "follow the CourseCraft workspace's `AGENTS.md` and the applicable CourseCraft project skill" in text
+    assert "use the CLI's live `--help`" in text
+    assert "Do not require or create a cli-tools `coursecraft-cli` skill or `usage.json`" in text
 
 
 def test_notion_pages_get_out_file_is_not_json_stdout():
