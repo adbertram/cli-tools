@@ -14,6 +14,11 @@ CART_UPDATED = "CartsCartItemUpdateSuccessResponse"
 Quantity = Tuple[float, str]  # (amount, "each" or "weight")
 
 
+def product_number(item_id: str) -> str:
+    """The part of an item id that stays the same at every location of a retailer."""
+    return item_id.rpartition("-")[2]
+
+
 def price_cents(product: Optional[Dict[str, Any]]) -> Optional[int]:
     price = (product or {}).get("price")
     return price and cents(price["viewSection"]["itemCard"]["priceString"])
@@ -147,6 +152,7 @@ class Storefront:
             "items": [
                 {
                     "item_id": item_id,
+                    "product_id": product_number(item_id),
                     "name": products.get(item_id, {}).get("name"),
                     "quantity": amount,
                     "unit_price_cents": price_cents(products.get(item_id)),

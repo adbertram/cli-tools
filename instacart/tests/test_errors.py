@@ -1,8 +1,10 @@
 """Every failure exits non-zero and prints one {"error": {"code", "message"}} value."""
 import pytest
 import requests
+from typer.testing import CliRunner
 
 from conftest import answer, recorded
+from instacart_cli.main import app
 
 
 def test_expired_session_reported_by_instacart(instacart, run):
@@ -66,6 +68,28 @@ def test_network_failure_is_retried_then_reported(instacart, run):
     _, output = run("orders", "list")
     assert output["error"]["code"] == "network"
     assert len(instacart.sent) == 4
+
+
+@pytest.mark.parametrize("kind", [requests.exceptions.ConnectionError, requests.exceptions.InvalidURL])
+def test_a_failed_receipt_request_never_prints_its_private_link(instacart, kind):
+    page = recorded("history_page_1.json")
+    page["data"]["orderDeliveriesConnection"]["nodes"][0]["receiptUrl"] = "https://example.com/r?token=PRIVATE"
+    instacart.queue("PersonalOrderHistory", answer(page))
+    instacart.queue("PostCheckoutOrderDelivery", answer(recorded("order_delivery.json")))
+    instacart.queue("Items", answer(recorded("items.json")))
+    # requests puts the address it was called with into its own error text.
+    instacart.queue("receipt", *[kind("Max retries exceeded with url: /r?token=PRIVATE")] * 4)
+    result = CliRunner().invoke(app, ["orders", "get", "90000000000000040"])
+    assert result.exit_code == 1
+    assert '"network"' in result.stdout and kind.__name__ in result.stdout
+    assert "PRIVATE" not in result.output + result.stderr
+    assert "token" not in result.output + result.stderr
+
+
+def test_an_interrupt_prints_an_error_value(instacart, run):
+    instacart.queue("PersonalOrderHistory", KeyboardInterrupt())
+    code, output = run("orders", "list")
+    assert (code, output["error"]["code"]) == (130, "internal")
 
 
 @pytest.mark.parametrize(

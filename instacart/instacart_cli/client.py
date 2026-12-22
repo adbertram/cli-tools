@@ -62,6 +62,10 @@ class InstacartClient:
             "Accept-Language": "en-US,en;q=0.9",
         }
 
+    def wait_turn(self) -> None:
+        """Keep requests ``REQUEST_GAP`` apart."""
+        time.sleep(max(0.0, self._last_request + REQUEST_GAP - time.monotonic()))
+
     def _send(self, method: str, url: str, headers: Dict[str, str], retry: bool = True, **kwargs) -> requests.Response:
         """Send one request, spaced from the last one. Only connection trouble and 5xx are retried."""
         attempts = self.max_retries + 1 if retry else 1
@@ -69,7 +73,7 @@ class InstacartClient:
             if attempt:
                 delay = DEFAULT_BASE_DELAY * 2 ** (attempt - 1)
                 time.sleep(min(delay * random.uniform(1 - DEFAULT_JITTER, 1 + DEFAULT_JITTER), DEFAULT_MAX_DELAY))
-            time.sleep(max(0.0, self._last_request + REQUEST_GAP - time.monotonic()))
+            self.wait_turn()
             last_attempt = attempt == attempts - 1
             try:
                 response = requests.request(
@@ -80,12 +84,13 @@ class InstacartClient:
                     allow_redirects=False,
                     **kwargs,
                 )
+            # Only the kind of failure is reported: its text holds the URL, and a receipt's URL is private.
             except RETRYABLE_EXCEPTIONS as error:
                 if last_attempt:
-                    raise ClientError("network", f"Request failed after {attempts} attempts: {error}")
+                    raise ClientError("network", f"Request failed after {attempts} attempts: {type(error).__name__}")
                 continue
             except requests.exceptions.RequestException as error:
-                raise ClientError("network", f"Request failed: {error}")
+                raise ClientError("network", f"Request failed: {type(error).__name__}")
             finally:
                 self._last_request = time.monotonic()
 
@@ -167,7 +172,7 @@ class InstacartClient:
             since: Read pages back to this local date and drop older orders
         """
         orders: List[Dict[str, Any]] = []
-        cursor = None
+        cursor, seen = None, set()
         while True:
             page = self._order_page(limit or DEFAULT_LIST_LIMIT, cursor)
             for order in map(order_record, page["nodes"]):
@@ -178,9 +183,10 @@ class InstacartClient:
                     return orders
             if not (all_pages or since) or not page["pageInfo"]["hasNextPage"]:
                 return orders
-            previous, cursor = cursor, page["pageInfo"]["endCursor"]
-            if not cursor or cursor == previous:
+            cursor = page["pageInfo"]["endCursor"]
+            if not cursor or cursor in seen:
                 raise ClientError("api_error", "Instacart's order history did not move on to the next page.")
+            seen.add(cursor)
 
     def _order_with_delivery(self, order_id: str) -> tuple[Dict[str, Any], Dict[str, Any]]:
         """The order's entry in the history list, and its delivery with the items."""

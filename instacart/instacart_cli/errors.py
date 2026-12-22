@@ -37,6 +37,9 @@ def json_errors(fn):
             return fn(*args, **kwargs)
         except typer.Exit:
             raise
+        except KeyboardInterrupt:
+            _print_failure("internal", "Interrupted.")
+            raise typer.Exit(130)
         except Exception as error:
             is_filter = isinstance(error, FilterValidationError)
             _print_failure("bad_arguments" if is_filter else getattr(error, "code", "internal"), str(error))

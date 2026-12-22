@@ -185,7 +185,8 @@ class Checkout:
     def charges(self) -> Dict[str, Any]:
         """What the order costs now, as the checkout page shows it.
 
-        The breakdown is None when its lines and the tip do not add up to the total.
+        The breakdown is None when its lines and the accepted tip do not add up to the total,
+        or it shows another tip.
         """
         invoice = self._client.graphql(
             "CheckoutDraftOrderInvoiceV2",
@@ -195,6 +196,7 @@ class Checkout:
             raise Rejected("checkout_blocked", f"Instacart gave no total: {refusal(invoice)}")
 
         total, subtotal, tax, tip, fees = None, 0, 0, self.tip_cents(), []
+        shown_tip = tip  # the page does not always list the tip
         for row in invoice["checkoutTotalsPresenter"]["viewSection"]["checkoutTotalsV2"]["checkoutTotals"]:
             label = _text(row["labelStringFormatted"]["sections"])
             # A reduced amount comes as the old one, struck through, and then the new one.
@@ -207,14 +209,14 @@ class Checkout:
             elif label.lower().endswith(("tax", "taxes")):
                 tax += amount or 0
             elif "tip" in label.lower().split():
-                tip = amount
+                shown_tip = amount
             else:
                 fees.append({"name": label, "cents": amount})
         if total is None:
             raise Rejected("checkout_blocked", "Instacart's checkout page shows no total.")
 
         amounts = [subtotal, tax, tip, *(fee["cents"] for fee in fees)]
-        if None in amounts or sum(amounts) != total:
+        if None in amounts or shown_tip != tip or sum(amounts) != total:
             return {"total_cents": total}
         return {
             "subtotal_cents": subtotal,

@@ -72,6 +72,17 @@ def test_a_cursor_that_does_not_advance_is_an_error(instacart, run, options, cur
     assert len(instacart.sent) == pages_read
 
 
+@pytest.mark.parametrize("cursors", [("A", None), ("A", "B", "A", "B")])
+def test_a_missing_or_repeated_cursor_on_a_later_page_is_an_error(instacart, run, cursors):
+    for cursor in cursors:
+        page = recorded("history_page_1.json")
+        page["data"]["orderDeliveriesConnection"]["pageInfo"]["endCursor"] = cursor
+        instacart.queue("PersonalOrderHistory", answer(page))
+    code, output = run("orders", "list", "--all")
+    assert (code, output["error"]["code"]) == (1, "api_error")
+    assert len(instacart.sent) == min(len(cursors), 3)
+
+
 def test_limit_filter_and_properties(instacart, run):
     two_pages(instacart)
     _, orders = run("orders", "list", "--all", "--limit", "3")

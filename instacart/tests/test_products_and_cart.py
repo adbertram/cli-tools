@@ -60,7 +60,15 @@ def test_cart_list_for_one_store(store, run):
     assert code == 0
     assert cart == {
         "retailer_id": "12",
-        "items": [{"item_id": CILANTRO, "name": "Cilantro Bunch, each", "quantity": 2.0, "unit_price_cents": 99}],
+        "items": [
+            {
+                "item_id": CILANTRO,
+                "product_id": "3177720",
+                "name": "Cilantro Bunch, each",
+                "quantity": 2.0,
+                "unit_price_cents": 99,
+            }
+        ],
     }
 
 

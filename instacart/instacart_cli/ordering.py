@@ -4,7 +4,7 @@ from typing import Any, Dict, List, Optional, Sequence
 
 from .checkout import Checkout, Rejected, refusal
 from .errors import ClientError
-from .storefront import Quantity, Storefront, price_cents
+from .storefront import Quantity, Storefront, price_cents, product_number
 
 # Answers to the order request that say plainly no order was placed.
 REFUSED = {
@@ -58,6 +58,7 @@ def create_order(
         if dry_run:
             result["outcome"] = "quote"
         else:
+            client.wait_turn()  # an interrupt up to here still stops the order
             _submit(checkout, result)
     except Rejected as stop:
         result.update(outcome="rejected", reason=stop.reason, reason_detail=str(stop))
@@ -76,12 +77,14 @@ def _fill_cart(store, before, items, required, result, changed) -> None:
     result["already_in_cart"] = [
         {
             "item_id": item_id,
+            "product_id": product_number(item_id),
             "name": products.get(item_id, {}).get("name"),
             "quantity": amount,
             "unit_price_cents": price_cents(products.get(item_id)),
             "total_cents": totals.get(item_id),
         }
         for item_id, (amount, _) in before.items()
+        if item_id not in wanted_ids
     ]
 
     to_set: Dict[str, Quantity] = {}
@@ -89,23 +92,26 @@ def _fill_cart(store, before, items, required, result, changed) -> None:
         wanted = item["quantity"]
         product = products.get(item_id)
         in_stock = bool(product and product["availability"]["available"])
+        have, kind = before.get(item_id, (0.0, None))
         result["items"].append(
             {
                 "item_id": item["item_id"],
+                "product_id": product_number(item_id),
                 "name": product["name"] if product else item["name"],
                 "quantity_requested": wanted,
-                "quantity_available": 0.0,
+                "quantity_available": have if in_stock else 0.0,
+                "quantity_before": have,
                 "unit_price_cents": price_cents(product),
-                "total_cents": None,
+                "total_cents": totals.get(item_id),
                 "in_stock": in_stock,
                 "substituted": False,
             }
         )
         if in_stock:
             limits = product["quantityAttributes"]
-            have, kind = before.get(item_id, (0.0, limits["quantityType"]))
             amount = min(wanted, limits["max"])
             if amount > have:
+                kind = kind or limits["quantityType"]
                 to_set[item_id] = (amount, kind)
                 changed[item_id] = (have, kind)
 
@@ -114,21 +120,18 @@ def _fill_cart(store, before, items, required, result, changed) -> None:
         changed.clear()
         raise Rejected("item_not_found", f"This store has no such item: {', '.join(unknown)}")
 
-    lines, substitutes = before, []
     if to_set:
         lines, updated = store.set_quantities(to_set)
         substitutes = [item_id for item_id in updated if item_id not in to_set]
         for item_id in substitutes:
             changed[item_id] = before.get(item_id, (0.0, "each"))
-    if not lines:
-        raise Rejected("required_item_unavailable" if required else "checkout_blocked", "None of the items is in stock.")
-    totals = store.line_totals()
-    for record, item_id in zip(result["items"], wanted_ids):
-        held = lines.get(item_id, (0.0,))[0]
-        if record["in_stock"]:
-            record["quantity_available"] = min(held, record["quantity_requested"])
-            record["substituted"] = not held and bool(substitutes)
-        record["total_cents"] = totals.get(item_id)
+        totals = store.line_totals() if lines else {}
+        for record, item_id in zip(result["items"], wanted_ids):
+            held = lines.get(item_id, (0.0,))[0]
+            if record["in_stock"]:
+                record["quantity_available"] = held
+                record["substituted"] = not held and bool(substitutes)
+            record["total_cents"] = totals.get(item_id)
 
     short = [
         record["name"]
@@ -137,6 +140,8 @@ def _fill_cart(store, before, items, required, result, changed) -> None:
     ]
     if short:
         raise Rejected("required_item_unavailable", f"Not available in full: {', '.join(short)}")
+    if not any(record["quantity_available"] for record in result["items"]):
+        raise Rejected("no_items_available", "None of the requested items can be ordered right now.")
 
 
 def _price(client, store, max_total, slot_id, tip_cents, dry_run, result) -> Checkout:
@@ -154,7 +159,7 @@ def _price(client, store, max_total, slot_id, tip_cents, dry_run, result) -> Che
         checkout.choose_tip(tip_cents)
     result.update(checkout.charges())
     if result["subtotal_cents"] is None and not dry_run:
-        raise Rejected("checkout_blocked", "The checkout lines do not add up to the total.")
+        raise Rejected("checkout_blocked", "The checkout lines and the accepted tip do not add up to the total.")
     checkout.check_ready()
     if result["total_cents"] > max_total:
         raise Rejected("over_max_total", f"The total is {result['total_cents']} cents; the limit is {max_total}.")
@@ -183,7 +188,6 @@ def _submit(checkout: Checkout, result: Dict[str, Any]) -> None:
         result["reason_detail"] = f"No clear answer to the order request: {error!r}"
         return
     if kind in REFUSED:
-        result["submitted_at"] = None
         raise Rejected("checkout_blocked", f"Instacart refused the order: {refusal(answer)}")
 
 
@@ -203,7 +207,11 @@ def _restore(store, changed: Dict[str, Quantity], names: Dict[str, str], cause: 
         left = [item_id for item_id, (amount, _) in changed.items() if lines.get(item_id, (0.0,))[0] != amount]
         if left:
             raise ClientError("api_error", "Instacart did not put the cart back.")
-    except Exception as error:  # an unreadable answer too: whatever failed, say what is left in the cart
+    except BaseException as error:  # an unreadable answer too: whatever failed, say what is left in the cart
+        interrupted = isinstance(error, KeyboardInterrupt)
+        if interrupted and not isinstance(cause, KeyboardInterrupt):
+            _restore(store, changed, names, error)  # the first interrupt waits until the cart is back
+            raise
         items = ", ".join(names.get(item_id, item_id) for item_id in changed)
-        code = getattr(error, "code", "api_error")
-        raise ClientError(code, f"{error} The cart may still hold this run's changes to: {items}")
+        code = "internal" if interrupted else getattr(error, "code", "api_error")
+        raise ClientError(code, f"{str(error) or 'Interrupted.'} The cart may still hold this run's changes to: {items}")

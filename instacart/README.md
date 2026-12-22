@@ -142,6 +142,8 @@ instacart cart list --store ALDI --table
 instacart cart summary
 ```
 
+`cart list --retailer`, `add`, `remove` and `clear` print `{"retailer_id", "items"}`. Each item has `item_id`, `product_id`, `name`, `quantity` and `unit_price_cents`. `name` and `unit_price_cents` are `null` for a product the store no longer lists.
+
 The cart is the one the household sees on the website and in the app. `cart add` adds to the quantity already there. `cart remove` takes the item out whatever its quantity. `cart clear` empties the cart without asking.
 
 ### Ordering
@@ -181,12 +183,17 @@ What a run does:
 | `over_max_total` | The total, with fees, tax, tip and everything already in the cart, is more than `--max-total` |
 | `required_item_unavailable` | A `--required` item is out of stock, short or replaced |
 | `item_not_found` | The store has no item with that id |
+| `no_items_available` | None of the requested items can be ordered, even when the cart already holds other items. If one of them is `--required`, the reason is `required_item_unavailable` |
 | `slot_unavailable` | The slot is no longer offered, or there are none |
 | `checkout_blocked` | Checkout needs a person, for example for the card's security code, or Instacart refused the order |
 
+- `items` has one entry per requested item. `quantity_available` is what the cart holds for it after adding, `quantity_before` what it held before the run, and `total_cents` the price of that whole cart line. An item that is out of stock has `quantity_available` 0.
+- `already_in_cart` holds only the cart lines that are not in `items`, so adding up both lists counts no line twice.
+- `submitted_at` is when the order request was sent. It is set whatever came of it, also when Instacart refused the order, and `null` when nothing was sent.
 - `total_cents` is the total on the checkout page. Instacart holds a larger amount on the card until the order is final, and can add a bag fee after delivery.
-- `subtotal_cents`, `fees_cents`, `tax_cents` and `tip_cents` are `null` when the checkout page's lines do not add up to its total. A dry run still gives the quote; a real run stops with `checkout_blocked`.
+- `subtotal_cents`, `fees_cents`, `tax_cents` and `tip_cents` are `null`, and `fees` is empty, when the checkout page's lines do not add up to its total or it shows another tip than the one checkout accepted. A dry run still gives the quote; a real run stops with `checkout_blocked`.
 - `fee_cents` on a slot is the full price shown for that slot. For the fastest one it covers both the delivery fee and the priority fee.
+- Ctrl+C before the order is sent puts the cart back and exits 130. After it is sent, the outcome is `unknown`.
 - If something fails after items were added, the CLI puts the cart back and reports the error. If that fails too, the message names the items that may still be in the cart. After `bot_blocked` it sends nothing more, so the message names them as well.
 
 ### User Account
@@ -267,7 +274,7 @@ instacart orders list --filter "status:eq:delivered" --filter "created_at:gte:20
 
 ## Errors
 
-A failed `cart`, `orders`, `products` or `user` command, or a mistyped command line, prints one value on standard output and exits non-zero:
+A failed or interrupted `cart`, `orders`, `products` or `user` command, or a mistyped command line, prints one value on standard output and exits non-zero:
 
 ```json
 {"error": {"code": "session_expired", "message": "Session has expired. Run 'instacart auth login' to refresh."}}
@@ -281,6 +288,7 @@ A failed `cart`, `orders`, `products` or `user` command, or a mistyped command l
 | `bad_arguments` | The command line is wrong |
 | `not_found` | No such order, store or item |
 | `api_error` | Instacart reported any other problem |
+| `internal` | The CLI itself failed, or was interrupted |
 
 ## Exit Codes
 

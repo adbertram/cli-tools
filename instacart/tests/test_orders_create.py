@@ -54,9 +54,11 @@ def test_quote(store, instacart, create):
         "items": [
             {
                 "item_id": CILANTRO,
+                "product_id": "3177720",
                 "name": "Cilantro Bunch, each",
                 "quantity_requested": 1.0,
                 "quantity_available": 1.0,
+                "quantity_before": 0.0,
                 "unit_price_cents": 99,
                 "total_cents": 99,
                 "in_stock": True,
@@ -123,24 +125,41 @@ def test_dry_run_leaves_the_cart_as_it_was(store, instacart, create, before, dur
     assert (code, quote["outcome"]) == (0, "quote")
     assert seen == [during]
     assert store.cart == before
-    assert {item["item_id"]: item["quantity"] for item in quote["already_in_cart"]} == before
+    # Each cart line is in one list only, whole.
+    assert {item["item_id"]: item["quantity"] for item in quote["already_in_cart"]} == {
+        item_id: amount for item_id, amount in before.items() if item_id != CILANTRO
+    }
+    cilantro = quote["items"][0]
+    assert cilantro["quantity_before"] == before.get(CILANTRO, 0.0)
+    assert cilantro["quantity_available"] == during[CILANTRO]
+    assert cilantro["total_cents"] == 99 * during[CILANTRO]
     assert order_requests(instacart) == 0
 
 
 def test_item_id_from_an_order_at_another_location(store, create):
     # Past orders at one retailer come from more than one location; the id asked for is the one reported.
     old = "items_7777-3177720"
-    code, quote = create("--dry-run", "--required", old, items=[(old, 1)])
+    store.cart = {CILANTRO: 1.0}
+    code, quote = create("--dry-run", "--required", old, items=[(old, 2)])
     item = quote["items"][0]
-    assert (code, item["item_id"], item["quantity_available"], item["total_cents"]) == (0, old, 1.0, 99)
-    assert store.cart == {}
+    assert (code, item["item_id"], item["product_id"]) == (0, old, "3177720")
+    assert (item["quantity_before"], item["quantity_available"], item["total_cents"]) == (1.0, 2.0, 198)
+    assert quote["already_in_cart"] == []
+    assert store.cart == {CILANTRO: 1.0}
 
 
 def test_already_in_cart_prices(store, create):
     store.cart = {LIMES: 2.0}
     _, quote = create("--dry-run")
     assert quote["already_in_cart"] == [
-        {"item_id": LIMES, "name": "Limes", "quantity": 2.0, "unit_price_cents": 275, "total_cents": 550}
+        {
+            "item_id": LIMES,
+            "product_id": "17498856",
+            "name": "Limes",
+            "quantity": 2.0,
+            "unit_price_cents": 275,
+            "total_cents": 550,
+        }
     ]
 
 
@@ -164,23 +183,41 @@ def test_quote_for_a_chosen_slot_and_tip(store, instacart, create):
     assert quote["subtotal_cents"] is quote["fees_cents"] is quote["tax_cents"] is quote["tip_cents"] is None
 
 
+def test_a_slot_that_is_disabled_is_not_offered(store, create):
+    offered = store.session["checkoutResourceCollection"]["resources"][0]["pricedServiceOptions"]
+    offered["presentableFormat"]["layeredOptions"][0]["layeredOption"]["disabled"] = True
+    code, quote = create("--dry-run")
+    assert (code, quote["slot_id"]) == (0, "196625589")
+    assert EARLIEST not in [slot["slot_id"] for slot in quote["slots"]]
+
+
 def test_preselected_slot_and_tip_change_nothing(store, instacart, create):
     create("--dry-run", "--slot", EARLIEST, "--tip-cents", "200")
     assert not instacart.variables("UpdateCheckout")
 
 
-def test_tax_discount_and_struck_through_prices(store, create):
-    rows = store.invoice["data"]["checkoutDraftOrderInvoiceV2"]["checkoutTotalsPresenter"]["viewSection"][
+def charge_rows(store):
+    return store.invoice["data"]["checkoutDraftOrderInvoiceV2"]["checkoutTotalsPresenter"]["viewSection"][
         "checkoutTotalsV2"
     ]["checkoutTotals"]
 
-    def row(label, *sections):
-        parts = [{"name": name, "content": text} for name, text in sections]
-        return {
-            "labelStringFormatted": {"sections": [{"content": label}]},
-            "amountStringFormatted": {"sections": parts},
-        }
 
+def row(label, *sections):
+    parts = [{"name": name, "content": text} for name, text in sections]
+    return {
+        "labelStringFormatted": {"sections": [{"content": label}]},
+        "amountStringFormatted": {"sections": parts},
+    }
+
+
+def test_a_tip_row_with_the_accepted_tip_counts_once(store, create):
+    charge_rows(store).insert(-1, row("Tip", (None, "$2.00")))
+    _, quote = create("--dry-run")
+    assert (quote["tip_cents"], quote["fees_cents"], quote["total_cents"]) == (200, 1198, TOTAL)
+
+
+def test_tax_discount_and_struck_through_prices(store, create):
+    rows = charge_rows(store)
     rows[1] = row("Delivery fee", ("line_through", "$7.99"), (None, " "), ("bold", "Free"))
     rows[-1:] = [row("Sales tax", (None, "$0.07")), row("Coupon", (None, "-$1.00")), row("Total", (None, "$6.05"))]
     _, quote = create("--dry-run")
@@ -230,6 +267,26 @@ def test_required_item_out_of_stock(stocked, instacart, create, mode):
     assert "Cilantro" in result["reason_detail"]
 
 
+@pytest.mark.parametrize("cart", [{LIMES: 2.0}, {LIMES: 2.0, CILANTRO: 1.0}, {}])
+def test_none_of_the_items_can_be_ordered(store, instacart, create, mode, cart):
+    store.cart = dict(cart)
+    for item_id in (CILANTRO, ORANGES):
+        store.product(item_id)["availability"]["available"] = False
+    code, result = create(*mode, items=[(CILANTRO, 1), (ORANGES, 1)])
+    assert (code, result["outcome"], result["reason"]) == (3, "rejected", "no_items_available")
+    assert result["reason_detail"]
+    assert [item["quantity_available"] for item in result["items"]] == [0.0, 0.0]
+    assert result["items"][0]["quantity_before"] == cart.get(CILANTRO, 0.0)
+    assert not instacart.variables("InitializeCheckout") and not instacart.variables("UpdateCartItemsMutation")
+    assert store.cart == cart
+
+
+def test_only_a_substitute_went_into_the_cart(stocked, instacart, create, mode):
+    swap_cilantro_for_oranges(instacart)
+    result = stopped(stocked, instacart, create(*mode), "no_items_available")
+    assert result["items"][0]["substituted"] is True
+
+
 def test_required_item_short(stocked, instacart, create, mode):
     stocked.product(CILANTRO)["quantityAttributes"]["max"] = 2.0
     value = create(*mode, "--required", CILANTRO, items=[(CILANTRO, 3)])
@@ -237,7 +294,16 @@ def test_required_item_short(stocked, instacart, create, mode):
     assert result["items"][0]["quantity_available"] == 2.0
 
 
-def test_required_item_substituted(stocked, instacart, create, mode):
+def test_a_rejected_run_puts_back_a_quantity_it_raised(store, instacart, create, mode):
+    store.cart = {CILANTRO: 1.0, LIMES: 2.0}
+    code, result = create(*mode, items=[(CILANTRO, 3)], max_total=TOTAL - 1)
+    assert (code, result["reason"]) == (3, "over_max_total")
+    sent = [change["cartItemUpdates"][0]["quantity"] for change in instacart.variables("UpdateCartItemsMutation")]
+    assert sent == [3.0, 1.0]
+    assert store.cart == {CILANTRO: 1.0, LIMES: 2.0}
+
+
+def swap_cilantro_for_oranges(instacart):
     real = instacart.live["UpdateCartItemsMutation"]
 
     def substitute(variables):
@@ -247,6 +313,10 @@ def test_required_item_substituted(stocked, instacart, create, mode):
         return real(variables)
 
     instacart.live["UpdateCartItemsMutation"] = substitute
+
+
+def test_required_item_substituted(stocked, instacart, create, mode):
+    swap_cilantro_for_oranges(instacart)
     value = create(*mode, "--required", CILANTRO)
     result = stopped(stocked, instacart, value, "required_item_unavailable")
     assert result["items"][0]["substituted"] is True
@@ -262,6 +332,23 @@ def test_unknown_item(stocked, instacart, create, mode):
 def test_slot_no_longer_offered(stocked, instacart, create):
     result = stopped(stocked, instacart, create("--slot", "1"), "slot_unavailable")
     assert result["slots"]
+
+
+def test_a_store_with_no_slots(stocked, instacart, create, mode):
+    stocked.session["checkoutResourceCollection"]["resources"][0]["pricedServiceOptions"]["presentableFormat"] = None
+    result = stopped(stocked, instacart, create(*mode), "slot_unavailable")
+    assert result["slots"] == []
+
+
+@pytest.mark.parametrize(
+    "options, reason", [(("--slot", LATER), "slot_unavailable"), (("--slot", EARLIEST, "--tip-cents", "500"), "checkout_blocked")]
+)
+@pytest.mark.parametrize("dry_run", [("--dry-run",), ()], ids=["dry-run", "real"])
+def test_a_slot_or_tip_instacart_did_not_accept(stocked, instacart, create, options, dry_run, reason):
+    # The answer still holds the slot and tip from before.
+    instacart.live["UpdateCheckout"] = lambda variables: answer({"data": {"updateCheckout": stocked.session}})
+    result = stopped(stocked, instacart, create(*options, *dry_run), reason)
+    assert "did not accept" in result["reason_detail"]
 
 
 def security_code(session):
@@ -295,6 +382,15 @@ def test_lines_that_do_not_add_up_to_the_total_stop_a_real_order(stocked, instac
     # The recorded invoice still holds a $2.00 tip, so with $5.00 the lines no longer add up.
     result = stopped(stocked, instacart, create("--slot", EARLIEST, "--tip-cents", "500"), "checkout_blocked")
     assert "add up" in result["reason_detail"]
+
+
+@pytest.mark.parametrize("total", [1597, TOTAL])  # adds up with the page's tip, or with the accepted one
+def test_a_page_with_another_tip_than_the_accepted_one_stops_a_real_order(stocked, instacart, create, total):
+    # The page shows a $3.00 tip; the session accepted $2.00.
+    charge_rows(stocked)[-1:] = [row("Tip", (None, "$3.00")), row("Total", (None, f"${total / 100:.2f}"))]
+    _, quote = create("--dry-run", max_total=2000)
+    assert (quote["outcome"], quote["total_cents"], quote["tip_cents"], quote["fees"]) == ("quote", total, None, [])
+    stopped(stocked, instacart, create("--slot", EARLIEST, max_total=2000), "checkout_blocked")
 
 
 # ==================== The order request ====================
@@ -357,6 +453,7 @@ def test_plain_refusal(stocked, instacart, create, typename):
     code, result = create("--slot", EARLIEST)
     assert (code, result["outcome"], result["reason"]) == (3, "rejected", "checkout_blocked")
     assert "refused the order" in result["reason_detail"]
+    assert result["submitted_at"]
     assert order_requests(instacart) == 1
     assert stocked.cart == {LIMES: 2.0}
 
@@ -370,6 +467,44 @@ def test_failure_after_filling_the_cart_puts_it_back(stocked, instacart, create,
     assert (code, value["error"]["code"]) == (1, "network")
     assert stocked.cart == {LIMES: 2.0}
     assert order_requests(instacart) == 0
+
+
+def interrupted(store, instacart, value, before):
+    code, output = value
+    assert (code, output["error"]["code"]) == (130, "internal")
+    assert store.cart == before
+    assert order_requests(instacart) == 0
+
+
+@pytest.mark.parametrize("operation", ["UpdateCartItemsMutation", "InitializeCheckout", "CheckoutDraftOrderInvoiceV2"])
+def test_an_interrupt_before_the_order_puts_the_cart_back(stocked, instacart, create, mode, operation):
+    stocked.cart[CILANTRO] = 1.0
+    instacart.queue(operation, KeyboardInterrupt())
+    interrupted(stocked, instacart, create(*mode, items=[(CILANTRO, 3)]), {LIMES: 2.0, CILANTRO: 1.0})
+
+
+def test_an_interrupt_while_waiting_to_send_the_order_stops_it(stocked, instacart, create, monkeypatch):
+    def sleep(seconds):
+        if instacart.sent[-1:] and instacart.sent[-1]["operation"] == "CheckoutDraftOrderInvoiceV2":
+            instacart.sent.append({"operation": "interrupt"})
+            raise KeyboardInterrupt
+
+    monkeypatch.setattr("instacart_cli.client.time.sleep", sleep)
+    interrupted(stocked, instacart, create("--slot", EARLIEST), {LIMES: 2.0})
+
+
+def test_an_interrupt_while_the_cart_is_put_back_does_not_stop_that(stocked, instacart, create):
+    cart = answer({"data": {"userCart": stocked._cart()}})
+    instacart.queue("CartData", cart, KeyboardInterrupt())  # read before the run, then to put it back
+    interrupted(stocked, instacart, create("--dry-run"), {LIMES: 2.0})
+
+
+def test_a_second_interrupt_names_what_is_left_in_the_cart(stocked, instacart, create):
+    cart = answer({"data": {"userCart": stocked._cart()}})
+    instacart.queue("CartData", cart, KeyboardInterrupt(), KeyboardInterrupt())
+    code, value = create("--dry-run")
+    assert (code, value["error"]["code"]) == (1, "internal")
+    assert f"wanted {CILANTRO}" in value["error"]["message"]
 
 
 def test_nothing_more_is_sent_after_a_block(stocked, instacart, create, mode):

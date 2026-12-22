@@ -48,7 +48,7 @@ class Instacart:
         self.sent.append({"operation": operation, "url": url, **payload})
         queued = self.answers.get(operation)
         reply = queued.pop(0) if queued else self.live[operation](payload["variables"])
-        if isinstance(reply, Exception):
+        if isinstance(reply, BaseException):
             raise reply
         return reply
 
