@@ -153,6 +153,8 @@ def _price(client, store, max_total, slot_id, tip_cents, dry_run, result) -> Che
     if tip_cents is not None:
         checkout.choose_tip(tip_cents)
     result.update(checkout.charges())
+    if result["subtotal_cents"] is None and not dry_run:
+        raise Rejected("checkout_blocked", "The checkout lines do not add up to the total.")
     checkout.check_ready()
     if result["total_cents"] > max_total:
         raise Rejected("over_max_total", f"The total is {result['total_cents']} cents; the limit is {max_total}.")
@@ -171,7 +173,10 @@ def _submit(checkout: Checkout, result: Dict[str, Any]) -> None:
         answer = checkout.place()
         kind = answer["__typename"]
         if kind == "CheckoutFinalizeCheckoutSuccessResponse":
-            result.update(order_id=str(answer["orderDeliveryId"]), outcome="placed")
+            if answer.get("orderDeliveryId"):
+                result.update(order_id=str(answer["orderDeliveryId"]), outcome="placed")
+            else:
+                result["reason_detail"] = "Instacart confirmed the order without giving its id."
         elif kind not in REFUSED:
             result["reason_detail"] = f"Instacart answered {kind} instead of confirming the order."
     except BaseException as error:  # even an interrupt: the request may have arrived
@@ -198,6 +203,7 @@ def _restore(store, changed: Dict[str, Quantity], names: Dict[str, str], cause: 
         left = [item_id for item_id, (amount, _) in changed.items() if lines.get(item_id, (0.0,))[0] != amount]
         if left:
             raise ClientError("api_error", "Instacart did not put the cart back.")
-    except ClientError as error:
+    except Exception as error:  # an unreadable answer too: whatever failed, say what is left in the cart
         items = ", ".join(names.get(item_id, item_id) for item_id in changed)
-        raise ClientError(error.code, f"{error} The cart may still hold this run's changes to: {items}")
+        code = getattr(error, "code", "api_error")
+        raise ClientError(code, f"{error} The cart may still hold this run's changes to: {items}")

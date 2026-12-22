@@ -1,4 +1,6 @@
 """Order history and order detail, in the shapes Grocery Helper relies on."""
+import pytest
+
 from conftest import answer, recorded
 
 NEWEST = {
@@ -57,6 +59,17 @@ def test_since_keeps_that_day_and_stops_paging(instacart, run):
     two_pages(instacart)
     _, orders = run("orders", "list", "--since", "2024-03-02")
     assert [order["id"] for order in orders][-1] == "90000000000000020"
+
+
+@pytest.mark.parametrize("options", [("--all",), ("--since", "2020-01-01")])
+@pytest.mark.parametrize("cursor, pages_read", [("90000000000000030", 2), (None, 1)])
+def test_a_cursor_that_does_not_advance_is_an_error(instacart, run, options, cursor, pages_read):
+    page = recorded("history_page_1.json")
+    page["data"]["orderDeliveriesConnection"]["pageInfo"]["endCursor"] = cursor
+    instacart.queue("PersonalOrderHistory", answer(page), answer(page))
+    code, output = run("orders", "list", *options)
+    assert (code, output["error"]["code"]) == (1, "api_error")
+    assert len(instacart.sent) == pages_read
 
 
 def test_limit_filter_and_properties(instacart, run):

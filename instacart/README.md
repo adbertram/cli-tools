@@ -107,7 +107,7 @@ What to know about the values:
 - `subtotal_cents`, `fees_cents`, `tax_cents` and `tip_cents` come from the order's receipt page. All four are `null` when there is no receipt or its rows do not add up to the order's total. Any charge or credit that is not the subtotal, tax or tip counts as a fee.
 - `brand` and `size` come from the store's catalog as it is today, so both are `null` for a product the store no longer lists.
 - Items sold by weight have the price per pound in `unit_price_cents` and the number put in the cart in `quantity`. `total_cents` is what was charged.
-- A `replaced` item is the product that arrived. A `refunded` item has `total_cents` 0.
+- A `replaced` item is the product that arrived. A `refunded` item has `total_cents` 0. An item's `status` is `null` when Instacart gives the line any state other than found, replaced or to refund.
 - `item_id` has the form `items_<location>-<product_id>`, the same one `products search`, `cart` and `orders create` use. The location is the one the order came from. A retailer can deliver from more than one, so commands that take an item id use the product number in it and look that up at the shop that delivers now.
 - `item_count` is `null` for some 2018 and 2019 orders, where Instacart returns no items.
 - Two stores ordered in one checkout are two orders, but Instacart looks their detail up by an id they share. When it answers with the other store's order, `orders get` reports `not_found` instead of printing the wrong one.
@@ -185,9 +185,9 @@ What a run does:
 | `checkout_blocked` | Checkout needs a person, for example for the card's security code, or Instacart refused the order |
 
 - `total_cents` is the total on the checkout page. Instacart holds a larger amount on the card until the order is final, and can add a bag fee after delivery.
-- `subtotal_cents`, `fees_cents`, `tax_cents` and `tip_cents` are `null` when the checkout page's lines do not add up to its total.
+- `subtotal_cents`, `fees_cents`, `tax_cents` and `tip_cents` are `null` when the checkout page's lines do not add up to its total. A dry run still gives the quote; a real run stops with `checkout_blocked`.
 - `fee_cents` on a slot is the full price shown for that slot. For the fastest one it covers both the delivery fee and the priority fee.
-- If something fails after items were added, the CLI puts the cart back and reports the error. After `bot_blocked` it sends nothing more, and the message names the items that may still be in the cart.
+- If something fails after items were added, the CLI puts the cart back and reports the error. If that fails too, the message names the items that may still be in the cart. After `bot_blocked` it sends nothing more, so the message names them as well.
 
 ### User Account
 

@@ -178,7 +178,9 @@ class InstacartClient:
                     return orders
             if not (all_pages or since) or not page["pageInfo"]["hasNextPage"]:
                 return orders
-            cursor = page["pageInfo"]["endCursor"]
+            previous, cursor = cursor, page["pageInfo"]["endCursor"]
+            if not cursor or cursor == previous:
+                raise ClientError("api_error", "Instacart's order history did not move on to the next page.")
 
     def _order_with_delivery(self, order_id: str) -> tuple[Dict[str, Any], Dict[str, Any]]:
         """The order's entry in the history list, and its delivery with the items."""

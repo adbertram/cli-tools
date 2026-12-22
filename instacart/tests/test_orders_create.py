@@ -291,6 +291,12 @@ def test_checkout_will_not_open(stocked, instacart, create, mode):
     assert "AddressServiceability" in result["reason_detail"]
 
 
+def test_lines_that_do_not_add_up_to_the_total_stop_a_real_order(stocked, instacart, create):
+    # The recorded invoice still holds a $2.00 tip, so with $5.00 the lines no longer add up.
+    result = stopped(stocked, instacart, create("--slot", EARLIEST, "--tip-cents", "500"), "checkout_blocked")
+    assert "add up" in result["reason_detail"]
+
+
 # ==================== The order request ====================
 
 
@@ -319,6 +325,8 @@ def test_placed(stocked, instacart, create):
         finalize("CheckoutNextAction", nextAction={}),
         finalize("SomethingNew"),
         finalize("CheckoutFinalizeCheckoutSuccessResponse"),
+        finalize("CheckoutFinalizeCheckoutSuccessResponse", orderDeliveryId=None),
+        finalize("CheckoutFinalizeCheckoutSuccessResponse", orderDeliveryId=""),
         KeyboardInterrupt(),
     ],
     ids=lambda reply: type(reply).__name__,
@@ -381,6 +389,18 @@ def test_a_cart_that_could_not_be_put_back_is_an_error(store, instacart, create)
     code, value = create("--dry-run")
     assert (code, value["error"]["code"]) == (1, "api_error")
     assert f"wanted {CILANTRO}" in value["error"]["message"]
+
+
+@pytest.mark.parametrize(
+    "reply", [answer("not json", content_type="application/json"), answer({"data": {"userCart": None}})]
+)
+def test_an_unreadable_cart_while_putting_it_back_names_what_is_left(store, instacart, create, reply):
+    empty = answer({"data": {"userCart": {"cartItemCollection": {"cartItems": []}}}})
+    instacart.queue("CartData", empty, reply)  # read once before the run, once to put it back
+    code, value = create("--dry-run")
+    assert (code, value["error"]["code"]) == (1, "api_error")
+    assert f"wanted {CILANTRO}" in value["error"]["message"]
+    assert store.cart == {CILANTRO: 1.0}
 
 
 @pytest.mark.parametrize(
