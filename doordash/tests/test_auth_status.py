@@ -1,78 +1,90 @@
-"""DoorDash auth-status regressions."""
+"""DoorDash auth status: a live HTTP identity call, never a page load."""
+
+import pytest
 
 from cli_tools_shared.auth_verifier import AuthVerifier
+from cli_tools_shared.browser.webwright import WebwrightBrowserService
 from cli_tools_shared.credentials import CredentialType
 
-from doordash_cli.browser import DoorDashBrowser
-
-
-class _FakePage:
-    def __init__(self, *, url: str, consumer_id: str):
-        self.url = url
-        self._consumer_id = consumer_id
-        self.wait_for_timeout_calls: list[int] = []
-
-    def wait_for_timeout(self, timeout: int) -> None:
-        self.wait_for_timeout_calls.append(timeout)
-
-    def localstorage_list(self) -> list[dict]:
-        if not self._consumer_id:
-            return []
-        return [{"key": "consumerId", "value": self._consumer_id}]
+from doordash_cli.browser import DoorDashBrowser, BrowserError
+from doordash_cli.client import DoordashClient
+from doordash_cli.config import Config
 
 
 class _FakeConfig:
     CREDENTIAL_TYPES = [CredentialType.BROWSER_SESSION]
+    BROWSER_SESSION_REQUIRES_API_TEST = Config.BROWSER_SESSION_REQUIRES_API_TEST
+    test_connection = Config.test_connection
+    _tool_name = "doordash"
 
-    def __init__(self, tmp_path, page: _FakePage, *, has_saved_session: bool = True):
-        self._page = page
-        self._has_saved_session = has_saved_session
-        self.browser_data_dir = tmp_path
-        self._tool_name = "doordash"
+    def __init__(self, tmp_path):
+        self.profile_dir = tmp_path / "chromium-profile"
 
     def get_browser(self):
-        browser = DoorDashBrowser(self)
-        browser.get_page = lambda _url=None: self._page
-        browser.close = lambda: None
-        return browser
+        return DoorDashBrowser(self)
 
-    def has_saved_session(self) -> bool:
-        return self._has_saved_session
-
-    def get_browser_data_dir(self):
-        return self.browser_data_dir
+    def has_saved_session(self):
+        return True
 
     def get_persistent_profile_dir(self):
-        return self.browser_data_dir / "chromium-profile"
+        return self.profile_dir
 
 
-def test_auth_status_marks_guest_orders_page_unauthenticated(tmp_path):
-    page = _FakePage(
-        url="https://www.doordash.com/consumer/orders",
-        consumer_id="",
-    )
-    result = AuthVerifier(_FakeConfig(tmp_path, page)).verify()
+@pytest.fixture(autouse=True)
+def no_browser_launch(monkeypatch):
+    def fail(*_args, **_kwargs):
+        pytest.fail("auth status must not load a page")
+
+    monkeypatch.setattr(WebwrightBrowserService, "browser_open", fail)
+
+
+def _verify_with_consumer(monkeypatch, tmp_path, consumer_id):
+    """Run auth status against a client whose identity call returns ``consumer_id``."""
+    calls = []
+
+    def graphql(client, operation, variables=None):
+        calls.append((operation, client.config))
+        return {"consumer": {"id": consumer_id, "defaultAddress": None}}
+
+    monkeypatch.setattr(DoordashClient, "_graphql", graphql)
+    monkeypatch.setattr(DoordashClient, "close", lambda _client: calls.append("close"))
+    config = _FakeConfig(tmp_path)
+    result = AuthVerifier(config).verify()
+
+    assert calls == [("getConsumerProfile", config), "close"]
+    return result
+
+
+def test_auth_status_passes_for_a_signed_in_consumer(monkeypatch, tmp_path):
+    result = _verify_with_consumer(monkeypatch, tmp_path, "consumer_123")
+
+    assert result["authenticated"] is True
+    assert result["credential_types"]["browser_session"] == {
+        "credentials_saved": True,
+        "browser_session": True,
+        "browser_available": True,
+        "api_test": "passed",
+        "authenticated": True,
+    }
+
+
+def test_auth_status_fails_when_doordash_says_not_signed_in(monkeypatch, tmp_path):
+    result = _verify_with_consumer(monkeypatch, tmp_path, None)
 
     block = result["credential_types"]["browser_session"]
-    assert page.wait_for_timeout_calls == [2000]
-    assert block["credentials_saved"] is True
-    assert block["browser_session"] is False
-    assert block["browser_available"] is True
+    assert block["api_test"] == "failed: not signed in to DoorDash"
     assert block["authenticated"] is False
     assert result["authenticated"] is False
 
 
-def test_auth_status_marks_consumer_orders_page_authenticated(tmp_path):
-    page = _FakePage(
-        url="https://www.doordash.com/consumer/orders",
-        consumer_id="consumer_123",
-    )
-    result = AuthVerifier(_FakeConfig(tmp_path, page)).verify()
+def test_auth_status_fails_when_cookies_cannot_be_read(monkeypatch, tmp_path):
+    def live_cookies(_browser):
+        raise BrowserError("Chrome did not start")
+
+    monkeypatch.setattr(DoorDashBrowser, "live_cookies", live_cookies)
+
+    result = AuthVerifier(_FakeConfig(tmp_path)).verify()
 
     block = result["credential_types"]["browser_session"]
-    assert page.wait_for_timeout_calls == [2000]
-    assert block["credentials_saved"] is True
-    assert block["browser_session"] is True
-    assert block["browser_available"] is True
-    assert block["authenticated"] is True
-    assert result["authenticated"] is True
+    assert block["api_test"] == "failed: Chrome did not start"
+    assert block["authenticated"] is False

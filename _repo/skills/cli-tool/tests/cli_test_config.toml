@@ -42,8 +42,9 @@ read_only_status_auth_clis = [
     "ntfy-cli",
 ]
 
-# Browser-session CLIs whose login hands a rotating-refresh-token session
-# (Supabase) to the CLI for HTTP use. Reopening the site in the saved browser
+# Browser-session CLIs that cannot check the session by reopening a page:
+# DoorDash's bot wall blocks headless page loads, and for a rotating-refresh-token
+# session (Supabase) handed to the CLI for HTTP use, reopening the saved browser
 # replays a refresh token the CLI has already rotated, and the provider then
 # revokes the whole session ("reuse outside the exceptions ... all refresh
 # tokens belonging to it are marked as revoked", supabase.com/docs/guides/auth/
@@ -51,6 +52,7 @@ read_only_status_auth_clis = [
 # with a live HTTP identity call instead: Config.BROWSER_SESSION_REQUIRES_API_TEST
 # = True plus a test_connection().
 http_session_browser_clis = [
+    "doordash",
     "vues",
 ]
 

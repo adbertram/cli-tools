@@ -240,6 +240,17 @@ class WebwrightBrowserService:
                 f"Failed to remove stale browser lock file for {user_data_dir}: {exc}"
             ) from exc
 
+    @staticmethod
+    def _reset_tabs_for_restore(environment) -> None:
+        """Leave one blank tab so ``--restore-last-session`` reloads no site page."""
+        page = environment._page
+        if page is None:
+            raise WebwrightServiceError("Webwright exposed no page to keep")
+        for other in list(environment._context.pages):
+            if other is not page:
+                environment._run(other.close())
+        environment._run(page.goto("about:blank"))
+
     def _request_started_browser_close(self, environment) -> Optional[bool]:
         """Ask the Chrome this service started in ``local_cdp`` mode to exit.
 
@@ -254,6 +265,10 @@ class WebwrightBrowserService:
         browser = getattr(environment, "_browser", None)
         if browser is None:
             return False
+        try:
+            self._reset_tabs_for_restore(environment)
+        except Exception as exc:  # noqa: BLE001 - never blocks the close.
+            logger.warning("Tab reset before Browser.close failed: %s", exc)
         try:
             session = environment._run(browser.new_browser_cdp_session())
         except Exception as exc:  # noqa: BLE001 - the hard stop covers it.
@@ -413,7 +428,7 @@ class WebwrightBrowserService:
             environment.prepare(
                 task=f"Open {url}" if url else "Open browser",
                 task_id=self.session,
-                start_url=url,
+                start_url=url or None,
             )
             self._opened = True
             return self._page_info()

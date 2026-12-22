@@ -26,8 +26,10 @@ DoorDash commands drive real local Chrome over CDP via the shared `WebwrightBrow
 uv tool install -e doordash --with 'webwright @ git+https://github.com/microsoft/Webwright.git'
 ```
 
-- `auth status`, `auth test`, `orders` (including the `reorder` dry run) and `stores` start an invisible headless Chrome on the shared profile to check the session, read cookies or read the store feed, and close it when done.
-- `auth login` and the confirmed `orders reorder --confirm` checkout open a visible Chrome and close it when done.
+- `auth status`, `auth test` and `orders` (`list`, `get`, the `reorder` dry run) start an invisible headless Chrome only to read cookies from the shared profile, load no DoorDash page, verify over HTTP, and close Chrome.
+- `stores list`, `stores get`, `auth login` and the confirmed `orders reorder --confirm` checkout open a visible Chrome and close it when done. DoorDash's bot wall blocks headless page loads.
+
+`auth login` without `--force` trusts a saved profile, so when `auth status` reports that the API test failed, run `doordash auth login --force`.
 
 All of these need webwright. If it is absent, opening the browser fails with an install hint.
 
@@ -182,7 +184,7 @@ This CLI uses a hybrid approach:
 
 1. **Browser Authentication**: Opens Chrome browser once for secure OAuth login
 2. **GraphQL API**: Order data uses HTTP calls with the saved session cookies
-3. **Browser pages**: The store feed and the confirmed checkout run in Chrome
+3. **Browser pages**: The store feed and the confirmed checkout run in a visible Chrome
 
 This provides:
 - **Security**: Proper OAuth flow, no password storage
@@ -193,7 +195,7 @@ This provides:
 
 After logging in once, your session is saved in the active `cli_tools_shared` profile. The CLI will use this session for all API calls until it expires.
 
-If the session expires, you'll see an error message prompting you to run `doordash auth login` again.
+If the session expires, you'll see an error message prompting you to run `doordash auth login --force`.
 
 ## Models
 
@@ -219,7 +221,7 @@ This CLI uses Pydantic models for type-safe data handling. All commands return s
 ## Requirements
 
 - Python 3.9+
-- Google Chrome browser (for authentication)
+- Google Chrome browser (for login, cookie reads and DoorDash pages)
 - Dependencies (installed automatically):
   - typer
   - python-dotenv
@@ -236,7 +238,7 @@ To debug authentication issues:
 doordash auth login --force
 ```
 
-To test if your session is still valid:
+To test if your session is still valid (a live HTTP identity call; no DoorDash page is loaded):
 
 ```bash
 doordash auth test --verbose

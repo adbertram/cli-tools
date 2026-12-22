@@ -12,7 +12,7 @@ import httpx
 from cli_tools_shared.data_cache import cached
 from cli_tools_shared.http_session import BrowserAuthState, BrowserAuthStateError
 
-from .browser import DoorDashBrowser, DoorDashCheckoutBrowser
+from .browser import DoorDashPageBrowser
 from .config import get_config
 from .models import Order, Restaurant
 from .reorder import ReorderResult, run_reorder_flow
@@ -60,16 +60,18 @@ class DoordashClient:
     # API returns empty list if limit > 30
     MAX_PAGE_SIZE = 30
 
-    def __init__(self):
-        self.config = get_config()
-        self._browser: Optional[DoorDashBrowser] = None
+    def __init__(self, config=None):
+        self.config = config or get_config()
         self._http_client: Optional[httpx.Client] = None
 
-    @property
-    def browser(self) -> DoorDashBrowser:
-        if self._browser is None:
-            self._browser = self.config.get_browser()
-        return self._browser
+    def _page_browser(self) -> DoorDashPageBrowser:
+        """A fresh headed browser for DoorDash pages; the caller closes it."""
+        # get_page() would adopt a prewarmed headless browser.
+        prewarmed = getattr(self.config, "_prewarmed_browser", None)
+        if prewarmed:
+            prewarmed.close()
+            self.config._prewarmed_browser = None
+        return DoorDashPageBrowser(self.config)
 
     @property
     def http_client(self) -> httpx.Client:
@@ -119,9 +121,6 @@ class DoordashClient:
         return {c.name: c.value for c in cookies}
 
     def close(self):
-        if self._browser:
-            self._browser.close()
-            self._browser = None
         if self._http_client:
             self._http_client.close()
             self._http_client = None
@@ -136,7 +135,7 @@ class DoordashClient:
             raise ClientError(f"Request failed: {exc}")
 
         if response.status_code in (401, 403):
-            raise AuthenticationError("Session expired. Run 'doordash auth login'.")
+            raise AuthenticationError("Session expired. Run 'doordash auth login --force'.")
         if not response.is_success:
             raise ClientError(f"HTTP {response.status_code}: {response.text[:300]}")
 
@@ -145,7 +144,7 @@ class DoordashClient:
         for err in errors:
             msg = (err.get("message") or "").lower()
             if "auth" in msg or "login" in msg or "session" in msg:
-                raise AuthenticationError("Session expired. Run 'doordash auth login'.")
+                raise AuthenticationError("Session expired. Run 'doordash auth login --force'.")
         if errors:
             raise ClientError(f"GraphQL error: {errors}")
         return data.get("data") or {}
@@ -248,17 +247,9 @@ class DoordashClient:
         if not confirm:
             return result
 
-        # Checkout needs its own headed browser. Close any headless one first:
-        # it holds the profile lock, and get_page() would adopt a prewarmed one.
-        if self._browser:
-            self._browser.close()
-        prewarmed = getattr(self.config, "_prewarmed_browser", None)
-        if prewarmed:
-            prewarmed.close()
-            self.config._prewarmed_browser = None
-        with DoorDashCheckoutBrowser(self.config) as checkout:
+        with self._page_browser() as browser:
             flow_result = run_reorder_flow(
-                checkout.get_page(),
+                browser.get_page(f"{self.BASE_URL}/home"),
                 order_id=order_id,
                 order_uuid=order_uuid,
                 confirm=confirm,
@@ -274,8 +265,8 @@ class DoordashClient:
 
     @cached
     def list_stores(self, limit: int = 50) -> List[Restaurant]:
-        with self.browser:
-            page = self.browser.get_page(f"{self.BASE_URL}/home")
+        with self._page_browser() as browser:
+            page = browser.get_page(f"{self.BASE_URL}/home")
             page.wait_for_selector('a[href*="/store/"], a[href*="/convenience/store/"]', timeout=15000)
             page.wait_for_timeout(3000)
             raw_rows = page.evaluate(

@@ -3,13 +3,15 @@ from typing import Optional
 
 from cli_tools_shared.config import BaseConfig, resolve_tool_dir, config_for
 from cli_tools_shared.credentials import CredentialType
-from cli_tools_shared.http_session import BrowserAuthState
 
 
 class Config(BaseConfig):
     DIST_NAME = "doordash-cli"
     CREDENTIAL_TYPES = [CredentialType.BROWSER_SESSION]
     DEFAULT_BASE_URL = "https://www.doordash.com"
+    # `auth status`/`auth test` prove the session with a live HTTP identity call:
+    # headless Chrome gets a Cloudflare 403 on DoorDash pages.
+    BROWSER_SESSION_REQUIRES_API_TEST = True
 
     def __init__(self, profile=None):
         super().__init__(tool_dir=resolve_tool_dir(self.DIST_NAME), profile=profile)
@@ -30,10 +32,16 @@ class Config(BaseConfig):
         return DoorDashBrowser(self)
 
     def test_connection(self) -> dict:
-        BrowserAuthState.from_config(self).cookies_for_host(
-            "www.doordash.com",
-            allowed_domains=("doordash.com",),
-        )
+        """Live identity check over HTTP; Chrome only supplies the cookies."""
+        from .client import DoordashClient
+
+        client = DoordashClient(config=self)
+        try:
+            data = client._graphql("getConsumerProfile")
+        finally:
+            client.close()
+        if (data.get("consumer") or {}).get("id") is None:
+            return {"api_test": "failed: not signed in to DoorDash"}
         return {"api_test": "passed"}
 
 

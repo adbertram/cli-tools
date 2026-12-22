@@ -5,10 +5,9 @@ from cli_tools_shared.auth import WebwrightBrowserAutomation, BrowserAutomationE
 class DoorDashBrowser(WebwrightBrowserAutomation):
     SESSION_NAME = "doordash"
     LOGIN_URL = "https://www.doordash.com"
-    # `/home` reliably hydrates consumerId for signed-in sessions. The legacy
-    # `/consumer/orders` guest flow can render a soft-error page and flap auth
-    # checks even while the account is otherwise usable.
-    AUTH_CHECK_URL = "https://www.doordash.com/home"
+    # No AUTH_CHECK_URL: the HTTP identity call in Config.test_connection() is the
+    # session truth. Headless Chrome gets a Cloudflare 403 on DoorDash pages
+    # (verified 2026-12-22), so this class loads none and only reads cookies.
     AUTH_URL_PATTERN = r"identity\.doordash\.com|/login|/consumer/login|/sign-in"
     AUTH_STORAGE_KEY = "consumerId"
     # DoorDash/Cloudflare accepts the real local Chrome CDP profile but rejects
@@ -19,8 +18,8 @@ class DoorDashBrowser(WebwrightBrowserAutomation):
     WEBWRIGHT_LOCAL_CDP_NEW_PAGE = False
 
 
-class DoorDashCheckoutBrowser(DoorDashBrowser):
-    # Cloudflare blocks headless Chrome on checkout; reorder runs headed.
+class DoorDashPageBrowser(DoorDashBrowser):
+    # DoorDash pages need a visible Chrome: Cloudflare blocks headless.
     AUTOMATION_HEADED = True
 
 

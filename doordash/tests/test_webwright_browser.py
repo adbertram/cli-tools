@@ -3,7 +3,7 @@
 from cli_tools_shared import auth as auth_module
 from cli_tools_shared.auth import WebwrightBrowserAutomation
 
-from doordash_cli.browser import DoorDashBrowser, DoorDashCheckoutBrowser
+from doordash_cli.browser import DoorDashBrowser, DoorDashPageBrowser
 
 
 class _Config:
@@ -61,9 +61,30 @@ def test_doordash_browser_uses_webwright_service(monkeypatch):
     assert browser._get_service() is service
 
 
-def test_only_the_checkout_browser_is_headed():
-    checkout = DoorDashCheckoutBrowser(_Config())
+def test_only_the_page_browser_is_headed():
+    page_browser = DoorDashPageBrowser(_Config())
 
     assert DoorDashBrowser(_Config())._headless_enabled() is True
-    assert checkout._headless_enabled() is False
-    assert isinstance(checkout, DoorDashBrowser)
+    assert page_browser._headless_enabled() is False
+    assert isinstance(page_browser, DoorDashBrowser)
+
+
+def test_cookie_read_opens_headless_chrome_without_a_url(monkeypatch, tmp_path):
+    opened = []
+
+    class _Service:
+        _opened = False
+
+        def browser_open(self, url, **kwargs):
+            opened.append((url, kwargs["headed"]))
+
+        def cookie_list(self):
+            return [{"name": "session"}]
+
+    browser = DoorDashBrowser(_Config())
+    browser._service = _Service()
+    monkeypatch.setattr(browser, "_get_persistent_profile_dir", lambda: tmp_path)
+
+    assert DoorDashBrowser.AUTH_CHECK_URL == ""
+    assert browser.live_cookies() == [{"name": "session"}]
+    assert opened == [("", False)]

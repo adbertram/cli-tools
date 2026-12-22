@@ -48,6 +48,7 @@ class _FakePage:
 class _FakeContext:
     def __init__(self):
         self.cookies_calls = 0
+        self.pages = []
 
     async def cookies(self):
         self.cookies_calls += 1
@@ -527,6 +528,7 @@ def test_webwright_local_cdp_never_closes_a_chrome_it_did_not_start(tmp_path, mo
     service.browser_close()
 
     assert _FakeEnvironment.instances[0].events == ["environment.close"]
+    assert _FakeEnvironment.instances[0]._page.goto_calls == []
     assert seen.terminated == []
 
 
@@ -796,3 +798,57 @@ def test_webwright_local_persistent_open_failure_reports_only_the_launch_error(
 
     assert str(error.value) == "Failed to open Webwright browser: prepare failed"
     assert service._lifecycle_lock_file is None
+
+
+class _FakeTab:
+    def __init__(self, events, name, goto_error=None):
+        self.events = events
+        self.name = name
+        self.goto_error = goto_error
+
+    async def goto(self, url):
+        if self.goto_error:
+            raise self.goto_error
+        self.events.append(f"{self.name} goto {url}")
+
+    async def close(self):
+        self.events.append(f"close {self.name}")
+
+
+@pytest.mark.parametrize(
+    "goto_error, reset_events",
+    [
+        (None, ["close restored", "kept goto about:blank"]),
+        (RuntimeError("page crashed"), ["close restored"]),
+    ],
+)
+def test_webwright_local_cdp_resets_tabs_before_closing_chrome(
+    tmp_path, monkeypatch, goto_error, reset_events
+):
+    from cli_tools_shared.browser.webwright import WebwrightBrowserService
+
+    _fake_local_cdp(monkeypatch)
+    service = WebwrightBrowserService("service-default", browser_mode="local_cdp")
+    service.browser_open(persistent_profile_dir=tmp_path / "profile")
+    environment = _FakeEnvironment.instances[0]
+    environment._page = _FakeTab(environment.events, "kept", goto_error)
+    environment._context.pages = [
+        _FakeTab(environment.events, "restored"),
+        environment._page,
+    ]
+
+    service.browser_close()
+
+    assert environment.events == reset_events + ["Browser.close", "environment.close"]
+
+
+def test_webwright_service_passes_no_start_url_for_an_empty_url(tmp_path, monkeypatch):
+    from cli_tools_shared.browser.webwright import WebwrightBrowserService
+
+    _fake_local_cdp(monkeypatch)
+    service = WebwrightBrowserService("service-default", browser_mode="local_cdp")
+
+    service.browser_open("", persistent_profile_dir=tmp_path / "profile")
+
+    assert _FakeEnvironment.instances[0].prepared[0]["start_url"] is None
+    service.browser_close()
