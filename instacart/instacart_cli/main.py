@@ -3,14 +3,16 @@ from . import __version__
 from cli_tools_shared import create_app, run_app
 from cli_tools_shared.cache_commands import create_cache_app
 from cli_tools_shared.command_registry import register_commands
-from .client import ClientError
 from .config import get_config
+from .errors import ClientError, JsonErrorGroup
 
 app = create_app(
     name="instacart",
     help="CLI interface for Instacart API",
     version=__version__,
 )
+
+app.info.cls = JsonErrorGroup
 
 # Register command modules
 from .commands import auth, cart, orders, user

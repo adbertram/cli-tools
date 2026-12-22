@@ -58,13 +58,6 @@ class Config(BaseConfig):
         return []
 
     @property
-    def persisted_queries(self) -> Dict[str, Dict[str, Any]]:
-        """Get persisted query hashes and default variables."""
-        if self.session and "persisted_queries" in self.session:
-            return self.session["persisted_queries"]
-        return {}
-
-    @property
     def captured_at(self) -> Optional[str]:
         """Get session capture timestamp."""
         if self.session:
@@ -130,7 +123,8 @@ class Config(BaseConfig):
         if self.is_session_expired():
             return {"api_test": "failed: session expired"}
 
-        from .client import ClientError, InstacartClient
+        from .client import InstacartClient
+        from .errors import ClientError
 
         try:
             user = InstacartClient(config=self).get_user()

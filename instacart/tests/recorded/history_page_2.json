@@ -1,0 +1,62 @@
+{
+  "data": {
+    "orderDeliveriesConnection": {
+      "nodes": [
+        {
+          "id": "90000000000000020",
+          "legacyOrderId": "90000000000000021",
+          "workflowState": "canceled",
+          "createdAt": "2024-03-02T18:15:00Z",
+          "receiptUrl": "https://www.instacart.com/orders/FAKE20/receipt?token=FAKETOKEN&full=true#see-all",
+          "viewSection": {
+            "createdAtFullString": "Mar 2, 2024, 12:15pm",
+            "deliveredAtFullString": null
+          },
+          "retailer": {
+            "id": "902",
+            "name": "Sample Foods"
+          },
+          "amounts": {
+            "viewSection": {
+              "totalLine": {
+                "amountString": "$0.00"
+              }
+            }
+          },
+          "orderItems": [
+            {
+              "id": "0"
+            }
+          ]
+        },
+        {
+          "id": "90000000000000010",
+          "legacyOrderId": "90000000000000011",
+          "workflowState": "delivered",
+          "createdAt": "2019-02-15T16:00:00Z",
+          "receiptUrl": "https://www.instacart.com/orders/FAKE10/receipt?token=FAKETOKEN&full=true#see-all",
+          "viewSection": {
+            "createdAtFullString": "Feb 15, 2019, 10:00am",
+            "deliveredAtFullString": "Feb 15, 2019, 11:30am"
+          },
+          "retailer": {
+            "id": "901",
+            "name": "Test Market"
+          },
+          "amounts": {
+            "viewSection": {
+              "totalLine": {
+                "amountString": "$59.25"
+              }
+            }
+          },
+          "orderItems": []
+        }
+      ],
+      "pageInfo": {
+        "endCursor": "90000000000000010",
+        "hasNextPage": false
+      }
+    }
+  }
+}

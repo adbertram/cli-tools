@@ -17,17 +17,15 @@ This CLI uses browser session cookies for authentication (not API keys). This ap
 3. Capture cookies using `browser_run_code` to get cookies from the page context
 4. Save the session to `~/.local/share/cli-tools/instacart/authentication_profiles/default/session.json`
 
-The session.json file should contain:
+The session.json file holds the cookies only:
 ```json
 {
   "cookies": [...],
-  "graphql_endpoint": "https://www.instacart.com/graphql",
-  "persisted_queries": {
-    "OrderDeliveriesConnection": {"sha256Hash": "...", "variables": {...}},
-    ...
-  }
+  "graphql_endpoint": "https://www.instacart.com/graphql"
 }
 ```
+
+The request definitions the CLI sends (`instacart_cli/queries.json`) ship with the code, so signing in again never touches them. A `persisted_queries` block in an older session.json is ignored.
 
 ## Installation
 
@@ -48,7 +46,7 @@ instacart auth status
 instacart orders list
 
 # View your carts
-instacart user carts
+instacart cart summary
 
 # Get user info
 instacart user me
@@ -76,28 +74,50 @@ instacart auth logout
 ### Orders
 
 ```bash
-# List all orders (JSON output)
+# Newest orders, one page (Instacart returns at most 20)
 instacart orders list
-
-# List orders with table format
 instacart orders list --table
-
-# Limit results
 instacart orders list --limit 10
 
-# Filter by status
-instacart orders list --filter "status:eq:delivered"
+# Whole history, or everything placed on or after a date
+instacart orders list --all
+instacart orders list --since 2026-01-01
 
-# Select specific fields
-instacart orders list --properties "order_id,status,store_name"
+# Filter and select fields (applied to the orders that were read)
+instacart orders list --all --status delivered
+instacart orders list --all --filter "retailer_name:eq:ALDI"
+instacart orders list --properties "id,status,total_cents"
 
-# Get a specific order
+# One order with its items and what was charged
 instacart orders get ORDER_ID
 instacart orders get ORDER_ID --table
 
 # Track order delivery
 instacart orders track ORDER_ID
 instacart orders track ORDER_ID --table
+```
+
+`orders list` prints `id`, `retailer_id`, `retailer_name`, `status` (`delivered`, `in_progress` or `cancelled`), `created_at`, `delivered_at`, `total_cents` and `item_count` for each order. `orders get` drops `item_count` and adds `subtotal_cents`, `fees_cents`, `tax_cents`, `tip_cents` and `items`. Money is whole cents and times carry the offset the order was placed in.
+
+What to know about the values:
+
+- `subtotal_cents`, `fees_cents`, `tax_cents` and `tip_cents` come from the order's receipt page. All four are `null` when there is no receipt or its rows do not add up to its total. Any charge or credit that is not the subtotal, tax or tip counts as a fee.
+- `brand` and `size` come from the store's catalog as it is today, so both are `null` for a product the store no longer lists.
+- Items sold by weight have the price per pound in `unit_price_cents` and the number put in the cart in `quantity`. `total_cents` is what was charged.
+- A `replaced` item is the product that arrived. A `refunded` item has `total_cents` 0.
+- `item_id` is Instacart's `item_...` id for the product at that store. Carts and the catalog use `items_<location>-<product_id>` ids and carry this one as `legacyV3Id`.
+- `item_count` is `null` for some 2018 and 2019 orders, where Instacart returns no items.
+- Two stores ordered in one checkout are two orders, but Instacart looks their detail up by an id they share. When it answers with the other store's order, `orders get` reports `not_found` instead of printing the wrong one.
+
+Requests are at least 1.5 seconds apart, so `--all` takes about 3 seconds per 20 orders. `orders get` sends four requests.
+
+### Cart
+
+```bash
+instacart cart list
+instacart cart list --store ALDI --table
+instacart cart summary
+instacart cart summary --table
 ```
 
 ### User Account
@@ -110,10 +130,6 @@ instacart user me --table
 # List delivery addresses
 instacart user addresses
 instacart user addresses --table
-
-# View active shopping carts
-instacart user carts
-instacart user carts --table
 ```
 
 ## Output Formats
@@ -142,23 +158,23 @@ The `--filter` option supports the following operators:
 | Operator | Description | Example |
 |----------|-------------|---------|
 | `eq` | Equal | `--filter "status:eq:delivered"` |
-| `ne` | Not equal | `--filter "status:ne:canceled"` |
-| `gt` | Greater than | `--filter "total.value:gt:100"` |
+| `ne` | Not equal | `--filter "status:ne:cancelled"` |
+| `gt` | Greater than | `--filter "total_cents:gt:10000"` |
 | `gte` | Greater than or equal | `--filter "created_at:gte:2024-01-01"` |
-| `lt` | Less than | `--filter "total.value:lt:50"` |
-| `lte` | Less than or equal | `--filter "quantity:lte:5"` |
-| `like` | SQL LIKE, `%` wildcard, case-insensitive | `--filter "store_name:like:%ALDI%"` |
-| `contains` | Substring, case-insensitive | `--filter "store_name:contains:ALDI"` |
-| `in` | In list | `--filter "status:in:pending\|delivered"` |
+| `lt` | Less than | `--filter "total_cents:lt:5000"` |
+| `lte` | Less than or equal | `--filter "item_count:lte:5"` |
+| `like` | SQL LIKE, `%` wildcard, case-insensitive | `--filter "retailer_name:like:%ALDI%"` |
+| `contains` | Substring, case-insensitive | `--filter "retailer_name:contains:ALDI"` |
+| `in` | In list | `--filter "status:in:in_progress\|delivered"` |
 
 **`like` is SQL LIKE, not a substring search.** The pattern is anchored, and `%` is the only
-wildcard. `store_name:like:ALDI` matches only a store named exactly `ALDI`; it does not match
+wildcard. `retailer_name:like:ALDI` matches only a store named exactly `ALDI`; it does not match
 `ALDI Express`. `*` is not a wildcard. For substring matching use `contains:ALDI` or
 `like:%ALDI%`. A bare `like:<value>` that returns `[]` is an exact-match miss, not proof the
 record is absent.
 
 **`in` separates values with `|`, not a comma.** A comma is the filter separator, so
-`status:in:pending,delivered` fails with
+`status:in:in_progress,delivered` fails with
 `Invalid format 'delivered'. Expected field:value or field:op:value`.
 
 Multiple filters can be combined:
@@ -171,11 +187,31 @@ instacart orders list --filter "status:eq:delivered" --filter "created_at:gte:20
 | Option | Short | Description |
 |--------|-------|-------------|
 | `--table` | `-t` | Display output as formatted table |
-| `--limit` | `-l` | Maximum number of results (default: 10) |
+| `--limit` | `-l` | Maximum number of results |
+| `--all` | | Read the whole order history |
+| `--since` | | Read every order placed on or after a date (YYYY-MM-DD) |
 | `--filter` | `-f` | Filter results (field:op:value) |
 | `--properties` | `-p` | Comma-separated fields to include |
 | `--force` | `-F` | Force operation (e.g., clear session) |
 | `--version` | `-v` | Show version and exit |
+
+## Errors
+
+A failed `cart`, `orders` or `user` command, or a mistyped command line, prints one value on standard output and exits non-zero:
+
+```json
+{"error": {"code": "session_expired", "message": "Session has expired. Run 'instacart auth login' to refresh."}}
+```
+
+| Code | Meaning |
+|------|---------|
+| `session_expired` | Not signed in, or Instacart no longer accepts the session |
+| `bot_blocked` | Instacart refused or challenged the request. The CLI stops at once and does not retry |
+| `network` | No answer, or server errors, after retrying |
+| `bad_arguments` | The command line is wrong |
+| `not_found` | No such order |
+| `not_supported` | The command does not work yet |
+| `api_error` | Instacart reported any other problem |
 
 ## Exit Codes
 
@@ -183,7 +219,7 @@ instacart orders list --filter "status:eq:delivered" --filter "created_at:gte:20
 |------|---------|
 | 0 | Success |
 | 1 | General error |
-| 2 | Authentication/credential error |
+| 2 | Authentication/credential error, or a mistyped command line |
 | 130 | User interrupted (Ctrl+C) |
 
 ## Examples
@@ -192,37 +228,36 @@ instacart orders list --filter "status:eq:delivered" --filter "created_at:gte:20
 
 ```bash
 # Get all order IDs
-instacart orders list | jq '.[].order_id'
+instacart orders list | jq '.[].id'
 
 # Get delivered orders from a specific store
-instacart orders list | jq '.[] | select(.store_name == "ALDI") | {id: .order_id, status: .status}'
+instacart orders list | jq '.[] | select(.retailer_name == "ALDI") | {id, status}'
 ```
 
 ### Export Orders to JSON File
 
 ```bash
-instacart orders list --limit 100 > orders.json
+instacart orders list --all > orders.json
 ```
 
 ### View Cart Items
 
 ```bash
 # Get all items in your carts
-instacart user carts | jq '.[].items[].name'
+instacart cart list | jq '.[].name'
 ```
 
 ## Technical Details
 
 ### GraphQL API
 
-This CLI uses Instacart's internal GraphQL API with persisted queries. The persisted queries are identified by sha256 hashes rather than full query strings.
+This CLI uses Instacart's internal GraphQL API with persisted queries. The persisted queries are identified by sha256 hashes rather than full query strings, and are kept in `instacart_cli/queries.json`.
 
 ### Session Storage
 
 Session data is stored in `~/.local/share/cli-tools/instacart/authentication_profiles/<profile>/session.json` and includes:
 - Browser cookies for authentication
 - GraphQL endpoint URL
-- Persisted query hashes and default variables
 
 ### Limitations
 
@@ -231,13 +266,11 @@ Session data is stored in `~/.local/share/cli-tools/instacart/authentication_pro
 
 ## Requirements
 
-- Python 3.9+
+- Python 3.11+
 - Dependencies (installed automatically):
   - typer
   - python-dotenv
   - requests
-  - pydantic
-  - rich
 
 ## License
 

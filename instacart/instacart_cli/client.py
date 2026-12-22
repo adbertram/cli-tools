@@ -1,130 +1,99 @@
 """Instacart GraphQL API client using browser session cookies."""
-from typing import Any, Dict, List, Optional
+import json
 import random
 import time
-import warnings
-
-warnings.filterwarnings("ignore", module="urllib3")
+from datetime import date, datetime
+from pathlib import Path
+from typing import Any, Dict, List, NoReturn, Optional
 
 import requests
 
 from .config import get_config
-from .models import Order, OrderDetail, create_order, create_order_detail
+from .errors import ClientError, SessionExpired
+from .order_records import order_detail_record, order_record, tracking_record
 
+# Hashes of the web app's own queries, with the variables each one takes. None hold account data.
+QUERIES: Dict[str, Dict[str, Any]] = json.loads(Path(__file__).with_name("queries.json").read_text())
 
-# Retry configuration defaults
 DEFAULT_MAX_RETRIES = 3
 DEFAULT_BASE_DELAY = 1.0  # seconds
 DEFAULT_MAX_DELAY = 30.0  # seconds
 DEFAULT_JITTER = 0.1  # 10% jitter
+REQUEST_GAP = 1.5  # seconds between requests, so a long read stays polite
+REQUEST_TIMEOUT = 30  # seconds
+DEFAULT_LIST_LIMIT = 100  # asked for on one page; Instacart returns at most 20
 
-# HTTP status codes that trigger retry
-RETRYABLE_STATUS_CODES = {429, 500, 502, 503, 504}
+# 429 is absent on purpose: it is a block, and retrying a block makes it worse.
+RETRYABLE_STATUS_CODES = {500, 502, 503, 504}
+RETRYABLE_EXCEPTIONS = (
+    requests.exceptions.ConnectionError,
+    requests.exceptions.Timeout,
+    requests.exceptions.ChunkedEncodingError,
+)
+BLOCK_STATUS_CODES = {403, 429}
 
-
-class ClientError(Exception):
-    """Custom exception for Instacart API errors."""
-    pass
+USER_AGENT = (
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+)
 
 
 class InstacartClient:
     """Client for interacting with Instacart GraphQL API using browser session."""
 
-    def __init__(
-        self,
-        max_retries: int = DEFAULT_MAX_RETRIES,
-        base_delay: float = DEFAULT_BASE_DELAY,
-        max_delay: float = DEFAULT_MAX_DELAY,
-        jitter: float = DEFAULT_JITTER,
-        config=None,
-    ):
-        """
-        Initialize Instacart client from session configuration.
-
-        Args:
-            max_retries: Maximum number of retry attempts for transient errors (default: 3)
-            base_delay: Base delay in seconds for exponential backoff (default: 1.0)
-            max_delay: Maximum delay in seconds between retries (default: 30.0)
-            jitter: Random jitter factor to prevent thundering herd (default: 0.1)
-        """
+    def __init__(self, max_retries: int = DEFAULT_MAX_RETRIES, config=None):
         self.config = config or get_config()
 
         if not self.config.has_credentials():
             missing = self.config.get_missing_credentials()
-            raise ClientError(
+            raise SessionExpired(
                 f"Missing credentials: {', '.join(missing)}. "
                 "Run 'instacart auth login' to capture browser session."
             )
 
         if self.config.is_session_expired():
-            raise ClientError(
-                "Session has expired. Run 'instacart auth login' to refresh."
-            )
+            raise SessionExpired("Session has expired. Run 'instacart auth login' to refresh.")
 
-        self.graphql_url = self.config.graphql_endpoint
-        self.persisted_queries = self.config.persisted_queries
-        self._update_headers()
-
-        # Retry configuration
         self.max_retries = max_retries
-        self.base_delay = base_delay
-        self.max_delay = max_delay
-        self.jitter = jitter
-
-    def _update_headers(self):
-        """Update request headers with current cookies and browser-like headers."""
-        self.headers = {
-            "Content-Type": "application/json",
-            "Accept": "application/json, text/plain, */*",
+        self._last_request = float("-inf")
+        self._browser_headers = {
             "Cookie": self.config.get_cookie_header(),
-            "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-            "Origin": "https://www.instacart.com",
-            "Referer": "https://www.instacart.com/",
+            "User-Agent": USER_AGENT,
             "Accept-Language": "en-US,en;q=0.9",
         }
 
-    def _calculate_retry_delay(self, attempt: int, retry_after: Optional[float] = None) -> float:
-        """
-        Calculate delay before next retry using exponential backoff with jitter.
+    def _send(self, method: str, url: str, headers: Dict[str, str], retry: bool = True, **kwargs) -> requests.Response:
+        """Send one request, spaced from the last one. Only connection trouble and 5xx are retried."""
+        attempts = self.max_retries + 1 if retry else 1
+        for attempt in range(attempts):
+            if attempt:
+                delay = DEFAULT_BASE_DELAY * 2 ** (attempt - 1)
+                time.sleep(min(delay * random.uniform(1 - DEFAULT_JITTER, 1 + DEFAULT_JITTER), DEFAULT_MAX_DELAY))
+            time.sleep(max(0.0, self._last_request + REQUEST_GAP - time.monotonic()))
+            last_attempt = attempt == attempts - 1
+            try:
+                response = requests.request(
+                    method,
+                    url,
+                    headers={**self._browser_headers, **headers},
+                    timeout=REQUEST_TIMEOUT,
+                    allow_redirects=False,
+                    **kwargs,
+                )
+            except RETRYABLE_EXCEPTIONS as error:
+                if last_attempt:
+                    raise ClientError("network", f"Request failed after {attempts} attempts: {error}")
+                continue
+            except requests.exceptions.RequestException as error:
+                raise ClientError("network", f"Request failed: {error}")
+            finally:
+                self._last_request = time.monotonic()
 
-        Args:
-            attempt: Current retry attempt number (0-indexed)
-            retry_after: Optional Retry-After header value from server
-
-        Returns:
-            Delay in seconds before next retry
-        """
-        if retry_after is not None:
-            return min(retry_after, self.max_delay)
-
-        delay = self.base_delay * (2 ** attempt)
-        jitter_range = delay * self.jitter
-        delay += random.uniform(-jitter_range, jitter_range)
-        return min(delay, self.max_delay)
-
-    def _is_retryable(self, response: Optional[requests.Response], exception: Optional[Exception]) -> bool:
-        """Determine if a request should be retried."""
-        if exception is not None:
-            return isinstance(exception, (
-                requests.exceptions.ConnectionError,
-                requests.exceptions.Timeout,
-                requests.exceptions.ChunkedEncodingError,
-            ))
-
-        if response is not None:
-            return response.status_code in RETRYABLE_STATUS_CODES
-
-        return False
-
-    def _get_retry_after(self, response: requests.Response) -> Optional[float]:
-        """Extract Retry-After header value from response."""
-        retry_after = response.headers.get("Retry-After")
-        if retry_after is None:
-            return None
-        try:
-            return float(retry_after)
-        except ValueError:
-            return None
+            if response.status_code in BLOCK_STATUS_CODES or "x-amzn-waf-action" in response.headers:
+                raise ClientError("bot_blocked", f"Instacart blocked the request (HTTP {response.status_code}).")
+            if response.status_code not in RETRYABLE_STATUS_CODES:
+                return response
+        raise ClientError("network", f"Instacart answered HTTP {response.status_code} {attempts} times.")
 
     def _graphql_request(
         self,
@@ -136,337 +105,149 @@ class InstacartClient:
         Make a GraphQL request using persisted queries.
 
         Args:
-            operation_name: Name of the GraphQL operation (e.g., "OrderDeliveriesConnection")
-            variables: Variables to pass to the query
+            operation_name: Name of the operation in queries.json (e.g., "CartData")
+            variables: Variables to pass to the query, over the defaults in queries.json
             retry: Whether to retry on transient errors
 
         Returns:
             GraphQL response data
 
         Raises:
-            ClientError: If request fails after all retries
+            ClientError: with code session_expired, bot_blocked, network, not_found or api_error
         """
-        # Get persisted query info
-        query_info = self.persisted_queries.get(operation_name)
-        if not query_info:
-            raise ClientError(f"Unknown operation: {operation_name}. Available: {list(self.persisted_queries.keys())}")
+        query = QUERIES[operation_name]
+        response = self._send(
+            "POST",
+            self.config.graphql_endpoint,
+            headers={
+                "Accept": "application/json, text/plain, */*",
+                "Origin": "https://www.instacart.com",
+                "Referer": "https://www.instacart.com/",
+            },
+            retry=retry,
+            json={
+                "operationName": operation_name,
+                "variables": {**query["variables"], **(variables or {})},
+                "extensions": {"persistedQuery": {"version": 1, "sha256Hash": query["sha256Hash"]}},
+            },
+        )
 
-        sha256_hash = query_info["sha256Hash"]
+        if response.status_code == 401:
+            raise SessionExpired("Instacart no longer accepts the saved session.")
+        if "json" not in response.headers.get("Content-Type", ""):
+            raise ClientError("bot_blocked", f"Instacart sent a web page instead of data (HTTP {response.status_code}).")
 
-        # Merge default variables with provided ones
-        merged_vars = dict(query_info.get("variables", {}))
-        if variables:
-            merged_vars.update(variables)
-
-        # Build GraphQL request body with persisted query extension
-        payload = {
-            "operationName": operation_name,
-            "variables": merged_vars,
-            "extensions": {
-                "persistedQuery": {
-                    "version": 1,
-                    "sha256Hash": sha256_hash
-                }
-            }
-        }
-
-        last_exception: Optional[Exception] = None
-        last_response: Optional[requests.Response] = None
-        max_attempts = (self.max_retries + 1) if retry else 1
-
-        for attempt in range(max_attempts):
-            try:
-                response = requests.post(
-                    self.graphql_url,
-                    headers=self.headers,
-                    json=payload,
-                )
-                last_response = response
-
-                # Check for retryable status codes
-                if retry and self._is_retryable(response, None) and attempt < self.max_retries:
-                    retry_after = self._get_retry_after(response)
-                    delay = self._calculate_retry_delay(attempt, retry_after)
-                    time.sleep(delay)
-                    continue
-
-                break
-
-            except requests.exceptions.RequestException as e:
-                last_exception = e
-                if retry and self._is_retryable(None, e) and attempt < self.max_retries:
-                    delay = self._calculate_retry_delay(attempt)
-                    time.sleep(delay)
-                    continue
-                break
-
-        if last_exception is not None and last_response is None:
-            raise ClientError(f"Request failed after {attempt + 1} attempts: {last_exception}")
-
-        if last_response is None:
-            raise ClientError("Request failed: no response received")
-
-        if not last_response.ok:
-            try:
-                error_data = last_response.json()
-                if "errors" in error_data:
-                    errors = error_data["errors"]
-                    error_msgs = [e.get("message", str(e)) for e in errors]
-                    raise ClientError(f"GraphQL errors: {'; '.join(error_msgs)}")
-                error_msg = error_data.get("message") or last_response.text
-            except Exception:
-                error_msg = last_response.text
-            raise ClientError(f"API request failed ({last_response.status_code}): {error_msg}")
-
-        result = last_response.json()
-
-        # Check for GraphQL errors in successful response
-        if "errors" in result and result["errors"]:
-            errors = result["errors"]
-            error_msgs = [e.get("message", str(e)) for e in errors]
-            raise ClientError(f"GraphQL errors: {'; '.join(error_msgs)}")
-
-        return result.get("data", result)
+        result = response.json()
+        messages = [error.get("message", str(error)) for error in result.get("errors") or []]
+        if "Not Authenticated" in messages:
+            raise SessionExpired("Instacart no longer accepts the saved session.")
+        if messages or not response.ok:
+            code = "not_found" if response.status_code == 404 else "api_error"
+            raise ClientError(code, f"{operation_name} failed (HTTP {response.status_code}): {'; '.join(messages)}")
+        return result["data"]
 
     # ==================== Order API Methods ====================
 
+    def _order_page(self, first: int, after: Optional[str] = None) -> Dict[str, Any]:
+        variables = {"first": first, **({"after": after} if after else {})}
+        return self._graphql_request("PersonalOrderHistory", variables)["orderDeliveriesConnection"]
+
     def list_orders(
         self,
-        limit: int = 50,
-        offset: int = 0,
-        filters: Optional[List[str]] = None,
-    ) -> List[Order]:
+        limit: Optional[int] = None,
+        all_pages: bool = False,
+        since: Optional[date] = None,
+    ) -> List[Dict[str, Any]]:
         """
-        List orders using PersonalOrderHistory query.
+        List orders, newest first.
 
         Args:
             limit: Maximum number of orders to return
-            offset: Number of orders to skip for pagination
-            filters: List of filter strings (field:op:value) for client-side filtering
-
-        Returns:
-            List of Order models
+            all_pages: Follow the next-page cursor to the end instead of reading one page
+            since: Read pages back to this local date and drop older orders
         """
-        from cli_tools_shared.filters import apply_filters, parse_filter_string
+        orders: List[Dict[str, Any]] = []
+        cursor = None
+        while True:
+            page = self._order_page(limit or DEFAULT_LIST_LIMIT, cursor)
+            for order in map(order_record, page["nodes"]):
+                if since and datetime.fromisoformat(order["created_at"]).date() < since:
+                    return orders
+                orders.append(order)
+                if len(orders) == limit:
+                    return orders
+            if not (all_pages or since) or not page["pageInfo"]["hasNextPage"]:
+                return orders
+            cursor = page["pageInfo"]["endCursor"]
 
-        variables = {"first": limit}
-        data = self._graphql_request("PersonalOrderHistory", variables)
+    def _order_with_delivery(self, order_id: str) -> tuple[Dict[str, Any], Dict[str, Any]]:
+        """The order's entry in the history list, and its delivery with the items."""
+        if not order_id.isdigit():
+            raise ClientError("bad_arguments", f"Not an order id: {order_id}")
+        # The history cursor is an order id and a page starts just below it.
+        nodes = self._order_page(1, str(int(order_id) + 1))["nodes"]
+        if not nodes or nodes[0]["id"] != order_id:
+            raise ClientError("not_found", f"No order with id {order_id}.")
 
-        # Extract orders from GraphQL response
-        # Response structure: { orderDeliveriesConnection: { nodes: [...] } }
-        nodes = []
-        if isinstance(data, dict):
-            connection = data.get("orderDeliveriesConnection", {})
-            nodes = connection.get("nodes", connection.get("edges", []))
-            # Debug: print first node to see structure
-            if nodes and False:  # Set to True to debug
-                import json
-                print("DEBUG RAW NODE:", json.dumps(nodes[0], indent=2, default=str))
+        delivery = self._graphql_request("PostCheckoutOrderDelivery", {"orderId": nodes[0]["legacyOrderId"]})[
+            "orderDelivery"
+        ]
+        # Orders placed at two stores in one checkout share a legacyOrderId.
+        if delivery["id"] != order_id:
+            raise ClientError(
+                "not_found",
+                f"Instacart returned order {delivery['id']} for {order_id}: both came from one checkout.",
+            )
+        return nodes[0], delivery
 
-        # Transform GraphQL nodes to order dicts
-        raw_orders = []
-        for node in nodes:
-            # Handle edge structure if present
-            if "node" in node:
-                node = node["node"]
-            order_data = self._transform_order(node)
-            raw_orders.append(order_data)
+    def get_order(self, order_id: str) -> Dict[str, Any]:
+        """Get one order with its items and what was charged."""
+        node, delivery = self._order_with_delivery(order_id)
+        return order_detail_record(node, delivery, self._catalog_entries(delivery), self._receipt(node["receiptUrl"]))
 
-        # Convert to models
-        orders = [create_order(order) for order in raw_orders]
-
-        # Apply client-side filters if provided
-        if filters:
-            filter_conditions = parse_filter_string(filters)
-            orders = apply_filters(orders, filter_conditions)
-
-        return orders
-
-    def _transform_order(self, node: Dict[str, Any]) -> Dict[str, Any]:
-        """Transform GraphQL order node to standard order dict."""
-        # Handle actual Instacart GraphQL response structure
-        # Order ID - prefer legacyOrderId for compatibility
-        order_id = node.get("legacyOrderId") or node.get("id") or node.get("orderId")
-
-        # Extract status from workflowState
-        status = node.get("workflowState") or node.get("status") or "unknown"
-        if isinstance(status, dict):
-            status = status.get("label") or status.get("value") or "unknown"
-
-        # Extract timestamps
-        created_at = node.get("createdAt")
-        delivered_at = node.get("deliveredAt")
-        updated_at = delivered_at or created_at
-
-        # Extract total from amounts.viewSection.totalLine or fallback
-        total_data = node.get("total") or node.get("orderTotal") or {}
-        # Try nested amounts structure first (from PersonalOrderHistory query)
-        amounts = node.get("amounts", {})
-        amounts_view = amounts.get("viewSection", {})
-        total_line = amounts_view.get("totalLine", {})
-        amount_string = total_line.get("amountString", "")  # e.g. "$78.15"
-
-        if amount_string:
-            # Parse dollar string like "$78.15"
-            try:
-                total_value = float(amount_string.replace("$", "").replace(",", ""))
-            except ValueError:
-                total_value = 0
-            total = {"value": total_value, "currency": "USD"}
-        elif isinstance(total_data, dict):
-            total = {
-                "value": total_data.get("amount") or total_data.get("value") or 0,
-                "currency": total_data.get("currency") or "USD"
-            }
-        else:
-            total = {"value": float(total_data) if total_data else 0, "currency": "USD"}
-
-        # Extract line items if present (from orderItems array or nested structures)
-        line_items = []
-        # Try orderItems array first (from PersonalOrderHistory query)
-        order_items_arr = node.get("orderItems", [])
-        if order_items_arr:
-            for order_item in order_items_arr:
-                # Each orderItem has currentItem with basketProduct
-                current_item = order_item.get("currentItem", {})
-                basket_product = current_item.get("basketProduct", {})
-                item_info = basket_product.get("item", {})
-                view_section = current_item.get("viewSection", {})
-
-                line_items.append({
-                    "line_item_id": current_item.get("id"),
-                    "product": {
-                        "product_id": item_info.get("productId"),
-                        "name": None,  # Not available in list query
-                        "price": None,
-                    },
-                    "quantity": 1,  # Default, actual quantity not in list query
-                })
-        else:
-            # Fallback to older structure
-            order_items = node.get("orderItemCollection", {})
-            items = order_items.get("items") or node.get("items") or node.get("lineItems") or []
-            for item in items:
-                line_items.append(self._transform_line_item(item))
-
-        # Extract store info from retailer
-        retailer = node.get("retailer") or node.get("store") or {}
-        if isinstance(retailer, dict):
-            store_name = retailer.get("name") or retailer.get("retailerName")
-        else:
-            store_name = str(retailer) if retailer else None
-
-        # Additional fields
-        service_type = node.get("serviceType")  # delivery, pickup
-
-        return {
-            "order_id": str(order_id) if order_id else "unknown",
-            "status": status,
-            "created_at": created_at,
-            "updated_at": updated_at,
-            "delivered_at": delivered_at,
-            "total": total,
-            "line_items": line_items,
-            "store_name": store_name,
-            "service_type": service_type,
-        }
-
-    def _transform_line_item(self, item: Dict[str, Any]) -> Dict[str, Any]:
-        """Transform GraphQL line item to standard format."""
-        product = item.get("product") or item.get("item") or {}
-
-        return {
-            "line_item_id": item.get("id") or item.get("lineItemId"),
-            "product": {
-                "product_id": product.get("id") or product.get("productId"),
-                "name": product.get("name") or product.get("displayName"),
-                "price": product.get("price") or product.get("unitPrice"),
+    def _catalog_entries(self, delivery: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
+        """Current catalog entry of each product in an order, by product id."""
+        product_ids = [item["currentItem"]["basketProduct"]["item"]["productId"] for item in delivery["orderItems"]]
+        if not product_ids:
+            return {}
+        shop, address = delivery["shop"], delivery["deliveryAddress"]
+        data = self._graphql_request(
+            "Items",
+            {
+                "ids": [f"items_{shop['retailerLocationId']}-{product_id}" for product_id in product_ids],
+                "shopId": shop["id"],
+                "zoneId": address["zoneId"],
+                "postalCode": address["postalCode"],
             },
-            "quantity": item.get("quantity") or item.get("qty") or 1,
-        }
+        )
+        return {item["productId"]: item for item in data["items"]}
 
-    def get_order(self, order_id: str) -> OrderDetail:
-        """
-        Get a specific order by ID using PostCheckoutOrderDelivery query.
+    def _receipt(self, url: str) -> Optional[str]:
+        """The order's receipt page, or None when Instacart has none for it."""
+        # Instacart answers 404 for a real receipt unless the request looks like a page visit.
+        response = self._send(
+            "GET", url, headers={"Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"}
+        )
+        if response.status_code == 404:
+            return None
+        if not response.ok or response.is_redirect:
+            raise ClientError("api_error", f"The receipt page answered HTTP {response.status_code}.")
+        return response.text
 
-        Args:
-            order_id: The order ID
-
-        Returns:
-            OrderDetail model with full details
-        """
-        variables = {"orderId": order_id}
-        data = self._graphql_request("PostCheckoutOrderDelivery", variables)
-
-        # Extract order from response
-        order_delivery = data.get("postCheckoutOrderDelivery", data)
-        order_data = self._transform_order_detail(order_delivery, order_id)
-
-        return create_order_detail(order_data)
-
-    def _transform_order_detail(self, node: Dict[str, Any], order_id: str) -> Dict[str, Any]:
-        """Transform GraphQL order detail to standard format."""
-        base = self._transform_order(node)
-        base["order_id"] = order_id
-
-        # Extract additional detail fields
-        delivery_address = node.get("deliveryAddress") or node.get("address") or {}
-        shopper = node.get("shopper") or node.get("shopperInfo") or {}
-
-        base["delivery_address"] = {
-            "street": delivery_address.get("street") or delivery_address.get("line1"),
-            "city": delivery_address.get("city"),
-            "state": delivery_address.get("state"),
-            "zip_code": delivery_address.get("zipCode") or delivery_address.get("postalCode"),
-        }
-
-        base["shopper_name"] = shopper.get("name") or shopper.get("firstName")
-        base["scheduled_delivery"] = node.get("scheduledDeliveryTime") or node.get("deliveryWindow")
-
-        return base
-
-    def create_order(self, order_data: Dict[str, Any]) -> Order:
-        """
-        Create a new order.
-
-        Note: Order creation through the consumer API requires cart operations
-        which may need additional persisted queries to be captured.
-
-        Args:
-            order_data: Order data with lineItems, deliveryAddress, etc.
-
-        Returns:
-            Created Order model
-
-        Raises:
-            ClientError: Order creation not yet supported
-        """
+    def create_order(self, order_data: Dict[str, Any]) -> NoReturn:
+        """Order creation is not supported yet."""
         raise ClientError(
+            "not_supported",
             "Order creation requires cart operations. "
             "Use the Instacart website or app to create orders, "
-            "then use 'instacart orders list' to view them."
+            "then use 'instacart orders list' to view them.",
         )
 
     def track_order(self, order_id: str) -> Dict[str, Any]:
-        """
-        Get tracking information for an order.
+        """Get tracking information for an order."""
+        return tracking_record(*self._order_with_delivery(order_id))
 
-        Args:
-            order_id: The order ID
-
-        Returns:
-            Tracking information dict
-        """
-        order = self.get_order(order_id)
-
-        return {
-            "order_id": order.order_id,
-            "status": order.status,
-            "scheduled_delivery": getattr(order, "scheduled_delivery", None),
-            "updated_at": order.updated_at,
-            "shopper_name": getattr(order, "shopper_name", None),
-            "store_name": getattr(order, "store_name", None),
-        }
+    # ==================== Account and Cart Methods ====================
 
     def get_user(self) -> Dict[str, Any]:
         """
@@ -619,62 +400,48 @@ class InstacartClient:
             cart_id = cart.get("id")
 
             # Get cart with pricing using UserCart query
-            try:
-                cart_data = self.get_cart_with_prices(cart_id)
-                cart_items = cart_data.get("cartItemCollection", {}).get("cartItems", [])
+            cart_data = self.get_cart_with_prices(cart_id)
+            cart_items = cart_data.get("cartItemCollection", {}).get("cartItems", [])
 
-                for item in cart_items:
-                    basket = item.get("basketProduct", {}) or {}
-                    item_name = basket.get("name", "Unknown Item")
+            for item in cart_items:
+                basket = item.get("basketProduct", {}) or {}
+                item_name = basket.get("name", "Unknown Item")
 
-                    # Get quantity and format it
-                    quantity = item.get("quantity", 1)
-                    quantity_type = item.get("quantityType", "each")
-                    if quantity == int(quantity):
-                        qty_str = str(int(quantity))
-                    else:
-                        qty_str = f"{quantity:.1f}"
-                    if quantity_type and quantity_type != "each":
-                        qty_str = f"{qty_str} {quantity_type}"
+                # Get quantity and format it
+                quantity = item.get("quantity", 1)
+                quantity_type = item.get("quantityType", "each")
+                if quantity == int(quantity):
+                    qty_str = str(int(quantity))
+                else:
+                    qty_str = f"{quantity:.1f}"
+                if quantity_type and quantity_type != "each":
+                    qty_str = f"{qty_str} {quantity_type}"
 
-                    # Extract price from viewSection or item pricing data
-                    price_str = "-"
-                    view_section = item.get("viewSection", {})
-                    price_data = view_section.get("price", {})
-                    if price_data:
-                        # Try to get formatted price string
-                        price_str = price_data.get("string") or price_data.get("displayPrice")
-                        if not price_str and price_data.get("amount"):
-                            price_str = f"${price_data.get('amount', 0):.2f}"
+                # Extract price from viewSection or item pricing data
+                price_str = "-"
+                view_section = item.get("viewSection", {})
+                price_data = view_section.get("price", {})
+                if price_data:
+                    # Try to get formatted price string
+                    price_str = price_data.get("string") or price_data.get("displayPrice")
+                    if not price_str and price_data.get("amount"):
+                        price_str = f"${price_data.get('amount', 0):.2f}"
 
-                    # Fallback to lineTotal
-                    if price_str == "-":
-                        line_total = view_section.get("lineTotal", {})
-                        price_str = line_total.get("string") or line_total.get("displayPrice")
-                        if not price_str and line_total.get("amount"):
-                            price_str = f"${line_total.get('amount', 0):.2f}"
+                # Fallback to lineTotal
+                if price_str == "-":
+                    line_total = view_section.get("lineTotal", {})
+                    price_str = line_total.get("string") or line_total.get("displayPrice")
+                    if not price_str and line_total.get("amount"):
+                        price_str = f"${line_total.get('amount', 0):.2f}"
 
-                    result.append({
-                        "store": store_name,
-                        "name": item_name,
-                        "qty": qty_str,
-                        "price": price_str or "-",
-                        "item_id": item.get("id"),
-                        "product_id": basket.get("productId"),
-                    })
-            except Exception:
-                # Fallback to basic data without prices
-                items_basic = cart.get("cartItemCollection", {}).get("cartItems", [])
-                for item in items_basic:
-                    basket = item.get("basketProduct", {})
-                    result.append({
-                        "store": store_name,
-                        "name": basket.get("name", "Unknown Item"),
-                        "qty": "1",
-                        "price": "-",
-                        "item_id": item.get("id"),
-                        "product_id": None,
-                    })
+                result.append({
+                    "store": store_name,
+                    "name": item_name,
+                    "qty": qty_str,
+                    "price": price_str or "-",
+                    "item_id": item.get("id"),
+                    "product_id": basket.get("productId"),
+                })
 
         return result
 

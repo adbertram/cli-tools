@@ -1,0 +1,30 @@
+{
+  "errors": [
+    {
+      "message": "Not Authorized",
+      "locations": [
+        {
+          "line": 4,
+          "column": 5
+        }
+      ],
+      "path": [
+        "viewLayout",
+        "ordersHistory"
+      ]
+    },
+    {
+      "message": "Not Authenticated",
+      "locations": [
+        {
+          "line": 60,
+          "column": 3
+        }
+      ],
+      "path": [
+        "orderDeliveriesConnection"
+      ]
+    }
+  ],
+  "data": null
+}

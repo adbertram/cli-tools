@@ -1,0 +1,183 @@
+{
+  "data": {
+    "orderDelivery": {
+      "id": "90000000000000040",
+      "deliveredAt": "2026-01-20T22:25:31Z",
+      "deliveryAddress": {
+        "zoneId": "1",
+        "postalCode": "00000"
+      },
+      "shop": {
+        "id": "801",
+        "retailerLocationId": "8801"
+      },
+      "shopperDetails": {
+        "currentShopperProfile": {
+          "firstName": "Shopper"
+        }
+      },
+      "viewSection": {
+        "trackingProperties": {
+          "eta_end_at": "2026-01-20T16:25:31.774-06:00"
+        }
+      },
+      "orderItems": [
+        {
+          "status": "found",
+          "selectedQuantityType": "each",
+          "selectedQuantityValue": 2.0,
+          "currentItem": {
+            "name": "Test Cereal",
+            "basketProduct": {
+              "item": {
+                "productId": "501",
+                "legacyV3Id": "item_7001"
+              }
+            },
+            "viewSection": {
+              "customerPriceString": "$4.90",
+              "priceDescriptionString": "$2.45 • each"
+            }
+          },
+          "item": {
+            "name": "Test Cereal",
+            "basketProduct": {
+              "item": {
+                "productId": "501",
+                "legacyV3Id": "item_7001"
+              }
+            },
+            "viewSection": {
+              "customerPriceString": "$4.90",
+              "priceDescriptionString": "$2.45 • each"
+            }
+          }
+        },
+        {
+          "status": "found",
+          "selectedQuantityType": "each",
+          "selectedQuantityValue": 1.0,
+          "currentItem": {
+            "name": "Test Chicken Breasts, per lb",
+            "basketProduct": {
+              "item": {
+                "productId": "502",
+                "legacyV3Id": "item_7002"
+              }
+            },
+            "viewSection": {
+              "customerPriceString": "$7.67",
+              "priceDescriptionString": "$3.29/lb • 2.33 lb"
+            }
+          },
+          "item": {
+            "name": "Test Chicken Breasts, per lb",
+            "basketProduct": {
+              "item": {
+                "productId": "502",
+                "legacyV3Id": "item_7002"
+              }
+            },
+            "viewSection": {
+              "customerPriceString": "$7.67",
+              "priceDescriptionString": "$3.29/lb • 2.33 lb"
+            }
+          }
+        },
+        {
+          "status": "replaced",
+          "selectedQuantityType": "each",
+          "selectedQuantityValue": 1.0,
+          "currentItem": {
+            "name": "Test Dark Pretzels",
+            "basketProduct": {
+              "item": {
+                "productId": "503",
+                "legacyV3Id": "item_7003"
+              }
+            },
+            "viewSection": {
+              "customerPriceString": "$4.99",
+              "priceDescriptionString": "$4.99 • each"
+            }
+          },
+          "item": {
+            "name": "Test Milk Pretzels",
+            "basketProduct": {
+              "item": {
+                "productId": "599",
+                "legacyV3Id": "item_7999"
+              }
+            },
+            "viewSection": {
+              "customerPriceString": "$4.99",
+              "priceDescriptionString": "$4.99 • each"
+            }
+          }
+        },
+        {
+          "status": "toRefund",
+          "selectedQuantityType": "each",
+          "selectedQuantityValue": 1.0,
+          "currentItem": {
+            "name": "Test Coffee Pods",
+            "basketProduct": {
+              "item": {
+                "productId": "504",
+                "legacyV3Id": "item_7004"
+              }
+            },
+            "viewSection": {
+              "customerPriceString": "$0.00",
+              "priceDescriptionString": "$43.19 • each"
+            }
+          },
+          "item": {
+            "name": "Test Coffee Pods",
+            "basketProduct": {
+              "item": {
+                "productId": "504",
+                "legacyV3Id": "item_7004"
+              }
+            },
+            "viewSection": {
+              "customerPriceString": "$0.00",
+              "priceDescriptionString": "$43.19 • each"
+            }
+          }
+        },
+        {
+          "status": "notPicked",
+          "selectedQuantityType": "each",
+          "selectedQuantityValue": 2.0,
+          "currentItem": {
+            "name": "Test Mystery Item",
+            "basketProduct": {
+              "item": {
+                "productId": "505",
+                "legacyV3Id": "item_7005"
+              }
+            },
+            "viewSection": {
+              "customerPriceString": "$4.90",
+              "priceDescriptionString": "$2.45 • each"
+            }
+          },
+          "item": {
+            "name": "Test Cereal",
+            "basketProduct": {
+              "item": {
+                "productId": "501",
+                "legacyV3Id": "item_7001"
+              }
+            },
+            "viewSection": {
+              "customerPriceString": "$4.90",
+              "priceDescriptionString": "$2.45 • each"
+            }
+          }
+        }
+      ]
+    }
+  }
+}

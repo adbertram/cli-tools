@@ -1,0 +1,24 @@
+{
+  "data": {
+    "items": [
+      {
+        "id": "items_8801-501",
+        "productId": "501",
+        "brandName": "test brand",
+        "size": "18 oz"
+      },
+      {
+        "id": "items_8801-502",
+        "productId": "502",
+        "brandName": null,
+        "size": "per lb"
+      },
+      {
+        "id": "items_8801-503",
+        "productId": "503",
+        "brandName": "test snacks",
+        "size": "5.5 oz"
+      }
+    ]
+  }
+}

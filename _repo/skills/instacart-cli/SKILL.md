@@ -22,8 +22,10 @@ instacart <command-group> <action> [arguments] [options]
 | Check auth status | `instacart auth status` |
 | List cart items | `instacart cart list --table` |
 | Cart summary by store | `instacart cart summary --table` |
-| List orders | `instacart orders list --table` |
-| Get order details | `instacart orders get ORDER_ID` |
+| List newest orders | `instacart orders list --table` |
+| Whole order history | `instacart orders list --all` |
+| Orders since a date | `instacart orders list --since 2026-01-01` |
+| Order items and charges | `instacart orders get ORDER_ID` |
 | Track delivery | `instacart orders track ORDER_ID` |
 | View account info | `instacart user me` |
 | List addresses | `instacart user addresses --table` |
@@ -38,7 +40,7 @@ This file contains complete command syntax, all arguments, all options, and usag
 <principle name="Command Groups">
 - **auth** -- Manage browser session authentication (login, logout, status)
 - **cart** -- View shopping cart items and summary by store
-- **orders** -- List, get, create, and track grocery delivery orders
+- **orders** -- List, get, and track grocery delivery orders (`create` is not supported yet)
 - **user** -- View account info and delivery addresses
 </principle>
 </essential_principles>
