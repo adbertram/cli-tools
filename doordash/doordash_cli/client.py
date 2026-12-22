@@ -12,7 +12,7 @@ import httpx
 from cli_tools_shared.data_cache import cached
 from cli_tools_shared.http_session import BrowserAuthState, BrowserAuthStateError
 
-from .browser import DoorDashBrowser
+from .browser import DoorDashBrowser, DoorDashCheckoutBrowser
 from .config import get_config
 from .models import Order, Restaurant
 from .reorder import ReorderResult, run_reorder_flow
@@ -248,14 +248,23 @@ class DoordashClient:
         if not confirm:
             return result
 
-        flow_result = run_reorder_flow(
-            self.browser.get_page(),
-            order_id=order_id,
-            order_uuid=order_uuid,
-            confirm=confirm,
-            log=log,
-            extra_context={"cart_uuid": cart_uuid},
-        )
+        # Checkout needs its own headed browser. Close any headless one first:
+        # it holds the profile lock, and get_page() would adopt a prewarmed one.
+        if self._browser:
+            self._browser.close()
+        prewarmed = getattr(self.config, "_prewarmed_browser", None)
+        if prewarmed:
+            prewarmed.close()
+            self.config._prewarmed_browser = None
+        with DoorDashCheckoutBrowser(self.config) as checkout:
+            flow_result = run_reorder_flow(
+                checkout.get_page(),
+                order_id=order_id,
+                order_uuid=order_uuid,
+                confirm=confirm,
+                log=log,
+                extra_context={"cart_uuid": cart_uuid},
+            )
         result.steps = flow_result.steps
         result.submitted = flow_result.submitted
         result.final_url = flow_result.final_url
@@ -265,31 +274,32 @@ class DoordashClient:
 
     @cached
     def list_stores(self, limit: int = 50) -> List[Restaurant]:
-        page = self.browser.get_page(f"{self.BASE_URL}/home")
-        page.wait_for_selector('a[href*="/store/"], a[href*="/convenience/store/"]', timeout=15000)
-        page.wait_for_timeout(3000)
-        raw_rows = page.evaluate(
-            """() => {
-                const seen = new Set();
-                const anchors = Array.from(
-                  document.querySelectorAll('a[href*="/store/"], a[href*="/convenience/store/"]')
-                );
-                const rows = [];
-                for (const anchor of anchors) {
-                  const href = anchor.href || "";
-                  if (!href || seen.has(href)) continue;
-                  const text = (anchor.innerText || "").trim();
-                  if (!text || !text.includes("\\n")) continue;
-                  seen.add(href);
-                  rows.push({
-                    href,
-                    text,
-                    image: anchor.querySelector("img")?.src || null,
-                  });
-                }
-                return rows;
-            }"""
-        ) or []
+        with self.browser:
+            page = self.browser.get_page(f"{self.BASE_URL}/home")
+            page.wait_for_selector('a[href*="/store/"], a[href*="/convenience/store/"]', timeout=15000)
+            page.wait_for_timeout(3000)
+            raw_rows = page.evaluate(
+                """() => {
+                    const seen = new Set();
+                    const anchors = Array.from(
+                      document.querySelectorAll('a[href*="/store/"], a[href*="/convenience/store/"]')
+                    );
+                    const rows = [];
+                    for (const anchor of anchors) {
+                      const href = anchor.href || "";
+                      if (!href || seen.has(href)) continue;
+                      const text = (anchor.innerText || "").trim();
+                      if (!text || !text.includes("\\n")) continue;
+                      seen.add(href);
+                      rows.push({
+                        href,
+                        text,
+                        image: anchor.querySelector("img")?.src || null,
+                      });
+                    }
+                    return rows;
+                }"""
+            ) or []
 
         restaurants: List[Restaurant] = []
         seen_ids: set[str] = set()

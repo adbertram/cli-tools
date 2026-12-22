@@ -214,11 +214,7 @@ def test_webwright_service_passes_local_cdp_options(tmp_path, monkeypatch):
     from cli_tools_shared.browser import webwright as webwright_module
     from cli_tools_shared.browser.webwright import WebwrightBrowserService
 
-    monkeypatch.setattr(
-        webwright_module,
-        "_load_local_browser_environment",
-        lambda: _FakeEnvironment,
-    )
+    _fake_local_cdp(monkeypatch)
     profile_dir = tmp_path / "profile"
 
     service = WebwrightBrowserService(
@@ -415,3 +411,181 @@ def test_webwright_browser_automation_uses_webwright_service(monkeypatch):
     assert service.browser_mode == "local_persistent"
     assert service.local_cdp_url is None
     assert browser._get_service() is service
+
+
+def _fake_local_cdp(monkeypatch, environment=_FakeEnvironment, processes=()):
+    """Fake Webwright, the process table and the terminate helper."""
+    from cli_tools_shared.browser import webwright as webwright_module
+
+    terminated = []
+    monkeypatch.setattr(
+        webwright_module, "_load_local_browser_environment", lambda: environment
+    )
+    monkeypatch.setattr(
+        webwright_module.WebwrightBrowserService,
+        "_list_process_table",
+        lambda self: list(processes),
+    )
+    monkeypatch.setattr(
+        webwright_module,
+        "terminate_profile_processes",
+        lambda profile: terminated.append(profile),
+    )
+    return terminated
+
+
+@pytest.mark.parametrize(
+    "browser_mode, headed, headless_flag",
+    [
+        ("local_cdp", False, True),
+        ("local_cdp", True, False),
+        ("local_persistent", False, False),
+        ("local_launch", False, False),
+    ],
+)
+def test_webwright_service_adds_headless_flag_only_for_headless_local_cdp(
+    tmp_path, monkeypatch, browser_mode, headed, headless_flag
+):
+    from cli_tools_shared.browser.webwright import WebwrightBrowserService
+
+    _fake_local_cdp(monkeypatch)
+    service = WebwrightBrowserService("service-default", browser_mode=browser_mode)
+
+    service.browser_open(headed=headed, persistent_profile_dir=tmp_path / "profile")
+
+    launch_args = _FakeEnvironment.instances[0].kwargs["launch_args"]
+    assert ("--headless=new" in launch_args) is headless_flag
+    service.browser_close()
+
+
+def test_webwright_local_cdp_close_terminates_started_chrome_once(tmp_path, monkeypatch):
+    from cli_tools_shared.browser import webwright as webwright_module
+    from cli_tools_shared.browser.webwright import WebwrightBrowserService
+
+    _fake_local_cdp(monkeypatch)
+    profile_dir = tmp_path / "profile"
+    service = WebwrightBrowserService("service-default", browser_mode="local_cdp")
+    terminated = []
+
+    def terminate(profile):
+        assert _FakeEnvironment.instances[0].closed is True
+        assert service._lifecycle_lock_file is not None
+        terminated.append(profile)
+
+    monkeypatch.setattr(webwright_module, "terminate_profile_processes", terminate)
+    service.browser_open(persistent_profile_dir=profile_dir)
+
+    service.browser_close()
+    service.browser_close()
+
+    assert terminated == [profile_dir.resolve()]
+    assert service._lifecycle_lock_file is None
+
+
+def test_webwright_local_persistent_close_never_terminates(tmp_path, monkeypatch):
+    from cli_tools_shared.browser.webwright import WebwrightBrowserService
+
+    terminated = _fake_local_cdp(monkeypatch)
+    service = WebwrightBrowserService("service-default")
+    service.browser_open(persistent_profile_dir=tmp_path / "profile")
+
+    service.browser_close()
+
+    assert terminated == []
+
+
+def test_webwright_local_cdp_refuses_live_profile_owner_and_leaves_it_alone(
+    tmp_path, monkeypatch
+):
+    from cli_tools_shared.browser.processes import ProcessCommand
+    from cli_tools_shared.browser.webwright import (
+        WebwrightBrowserService,
+        WebwrightServiceError,
+    )
+
+    profile_dir = tmp_path / "profile"
+    terminated = _fake_local_cdp(
+        monkeypatch,
+        processes=[
+            ProcessCommand(
+                67275,
+                1,
+                "S",
+                f"/Applications/Google Chrome --user-data-dir={profile_dir.resolve()}",
+            )
+        ],
+    )
+    service = WebwrightBrowserService("service-default", browser_mode="local_cdp")
+
+    with pytest.raises(WebwrightServiceError, match="PID 67275"):
+        service.browser_open(persistent_profile_dir=profile_dir)
+    service.browser_close()
+
+    assert _FakeEnvironment.instances == []
+    assert terminated == []
+    assert service._lifecycle_lock_file is None
+
+
+def test_webwright_local_cdp_open_failure_terminates_started_chrome(tmp_path, monkeypatch):
+    from cli_tools_shared.browser.webwright import (
+        WebwrightBrowserService,
+        WebwrightServiceError,
+    )
+
+    class _FailingEnvironment(_FakeEnvironment):
+        def prepare(self, **kwargs):
+            raise RuntimeError("prepare failed")
+
+    terminated = _fake_local_cdp(monkeypatch, environment=_FailingEnvironment)
+    profile_dir = tmp_path / "profile"
+    service = WebwrightBrowserService("service-default", browser_mode="local_cdp")
+
+    with pytest.raises(WebwrightServiceError, match="prepare failed"):
+        service.browser_open(persistent_profile_dir=profile_dir)
+
+    assert terminated == [profile_dir.resolve()]
+    assert service._lifecycle_lock_file is None
+
+
+def test_webwright_local_cdp_close_failure_still_terminates(tmp_path, monkeypatch):
+    from cli_tools_shared.browser.webwright import (
+        WebwrightBrowserService,
+        WebwrightServiceError,
+    )
+
+    class _FailingCloseEnvironment(_FakeEnvironment):
+        def close(self):
+            raise RuntimeError("close failed")
+
+    terminated = _fake_local_cdp(monkeypatch, environment=_FailingCloseEnvironment)
+    profile_dir = tmp_path / "profile"
+    service = WebwrightBrowserService("service-default", browser_mode="local_cdp")
+    service.browser_open(persistent_profile_dir=profile_dir)
+
+    with pytest.raises(WebwrightServiceError, match="close failed"):
+        service.browser_close()
+
+    assert terminated == [profile_dir.resolve()]
+    assert service._lifecycle_lock_file is None
+
+
+def test_webwright_local_cdp_termination_failure_surfaces(tmp_path, monkeypatch):
+    from cli_tools_shared.browser import webwright as webwright_module
+    from cli_tools_shared.browser.webwright import (
+        WebwrightBrowserService,
+        WebwrightServiceError,
+    )
+
+    _fake_local_cdp(monkeypatch)
+
+    def terminate(profile):
+        raise RuntimeError("Browser process 1234 did not exit")
+
+    monkeypatch.setattr(webwright_module, "terminate_profile_processes", terminate)
+    service = WebwrightBrowserService("service-default", browser_mode="local_cdp")
+    service.browser_open(persistent_profile_dir=tmp_path / "profile")
+
+    with pytest.raises(WebwrightServiceError, match="1234 did not exit"):
+        service.browser_close()
+
+    assert service._lifecycle_lock_file is None

@@ -25,7 +25,7 @@ doordash <command-group> <action> [arguments] [options]
 | Get order details | `doordash orders get ORDER_ID` |
 | Reorder (dry run) | `doordash orders reorder ORDER_ID` |
 | Reorder (actually charges) | `doordash orders reorder ORDER_ID --confirm` |
-| List open restaurants | `doordash stores list --filter "is_open:eq:true"` |
+| List open restaurants | `doordash stores list --filter "isOpen:eq:true"` |
 | High-rated restaurants | `doordash stores list --filter "rating:gte:4.5"` |
 </quick_start>
 

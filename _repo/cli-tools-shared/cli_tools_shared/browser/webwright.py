@@ -31,6 +31,7 @@ from .processes import (
     release_profile_lifecycle_lock,
     remove_stale_profile_artifacts,
     resolve_user_data_dir,
+    terminate_profile_processes,
 )
 
 
@@ -104,6 +105,7 @@ class WebwrightBrowserService:
         self._user_data_dir: Optional[Path] = None
         self._lifecycle_lock_file = None
         self._lifecycle_lock_profile: Optional[Path] = None
+        self._started_browser = False
 
     @staticmethod
     def _safe_url_for_log(url: str) -> str:
@@ -216,6 +218,24 @@ class WebwrightBrowserService:
                 f"Failed to remove stale browser lock file for {user_data_dir}: {exc}"
             ) from exc
 
+    def _terminate_started_browser(self) -> None:
+        """Quit the Chrome this service started in ``local_cdp`` mode.
+
+        Webwright leaves that Chrome running on close. Callers must still hold
+        the profile lifecycle lock.
+        """
+        if not self._started_browser:
+            return
+        # Cleared first: a retry would run without the lock and could kill
+        # another command's Chrome.
+        self._started_browser = False
+        try:
+            terminate_profile_processes(self._resolved_user_data_dir())
+        except RuntimeError as exc:
+            raise WebwrightServiceError(
+                f"Failed to stop Chrome for profile {self._resolved_user_data_dir()}: {exc}"
+            ) from exc
+
     def _require_open(self) -> None:
         if not self._opened or self._environment is None:
             raise WebwrightServiceError(
@@ -291,10 +311,17 @@ class WebwrightBrowserService:
         self._acquire_profile_lifecycle_lock()
         try:
             self._cleanup_stale_profile_locks()
+            # local_cdp quits this profile's Chrome on close, so one that was
+            # already running is refused here and never killed.
+            if self.browser_mode == "local_cdp":
+                self._raise_if_profile_in_use()
 
             launch_args: list[str] = ["--restore-last-session"]
             if user_agent:
                 launch_args.append(f"--user-agent={user_agent}")
+            # Webwright ignores ``headless`` in local_cdp mode.
+            if self.browser_mode == "local_cdp" and not headed:
+                launch_args.append("--headless=new")
 
             output_dir = profile_dir.parent / "webwright" / self.session
             kwargs: dict[str, Any] = {
@@ -324,6 +351,8 @@ class WebwrightBrowserService:
             env_cls = _load_local_browser_environment()
             environment = env_cls(**kwargs)
             self._environment = environment
+            if self.browser_mode == "local_cdp":
+                self._started_browser = True
             environment.prepare(
                 task=f"Open {url}" if url else "Open browser",
                 task_id=self.session,
@@ -341,7 +370,10 @@ class WebwrightBrowserService:
             except Exception as close_exc:  # noqa: BLE001 - preserve the launch failure.
                 logger.debug("Failed to close Webwright after open error: %s", close_exc)
             finally:
-                self._release_profile_lifecycle_lock()
+                try:
+                    self._terminate_started_browser()
+                finally:
+                    self._release_profile_lifecycle_lock()
             if isinstance(exc, WebwrightServiceError):
                 raise
             raise WebwrightServiceError(f"Failed to open Webwright browser: {exc}") from exc
@@ -351,13 +383,15 @@ class WebwrightBrowserService:
         environment = self._environment
         self._environment = None
         self._opened = False
-        if environment is not None:
-            try:
+        try:
+            if environment is not None:
                 environment.close()
-            except Exception as exc:
-                raise WebwrightServiceError(
-                    f"Failed to close Webwright browser: {exc}"
-                ) from exc
+        except Exception as exc:
+            raise WebwrightServiceError(
+                f"Failed to close Webwright browser: {exc}"
+            ) from exc
+        finally:
+            self._terminate_started_browser()
 
     def browser_close(self) -> Dict[str, Any]:
         try:

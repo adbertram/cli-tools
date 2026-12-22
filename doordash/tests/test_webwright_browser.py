@@ -3,7 +3,7 @@
 from cli_tools_shared import auth as auth_module
 from cli_tools_shared.auth import WebwrightBrowserAutomation
 
-from doordash_cli.browser import DoorDashBrowser
+from doordash_cli.browser import DoorDashBrowser, DoorDashCheckoutBrowser
 
 
 class _Config:
@@ -59,3 +59,11 @@ def test_doordash_browser_uses_webwright_service(monkeypatch):
     assert service.local_cdp_new_page is False
     assert service.local_cdp_close_page_on_exit is None
     assert browser._get_service() is service
+
+
+def test_only_the_checkout_browser_is_headed():
+    checkout = DoorDashCheckoutBrowser(_Config())
+
+    assert DoorDashBrowser(_Config())._headless_enabled() is True
+    assert checkout._headless_enabled() is False
+    assert isinstance(checkout, DoorDashBrowser)

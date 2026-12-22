@@ -20,13 +20,16 @@ After installation, the `doordash` command will be available in your terminal.
 
 ### Live browser auth (optional `webwright`)
 
-`doordash auth login` and `doordash reorder` drive real local Chrome over CDP via the shared `WebwrightBrowserAutomation` (`local_cdp` mode), which lazy-imports [microsoft/Webwright](https://github.com/microsoft/Webwright) at browser-open time. Webwright is Git-only (not on PyPI), so it is intentionally **not** a resolved dependency — pinning it would make this CLI's environment non-portable. Install it out-of-band on any host that runs live DoorDash auth:
+DoorDash commands drive real local Chrome over CDP via the shared `WebwrightBrowserAutomation` (`local_cdp` mode), which lazy-imports [microsoft/Webwright](https://github.com/microsoft/Webwright) at browser-open time. Webwright is Git-only (not on PyPI), so it is intentionally **not** a resolved dependency — pinning it would make this CLI's environment non-portable. Install it out-of-band on any host that runs DoorDash commands:
 
 ```bash
 uv tool install -e doordash --with 'webwright @ git+https://github.com/microsoft/Webwright.git'
 ```
 
-If webwright is absent, the CLI raises a clear error with this exact install command. Commands that don't open a browser (`orders`, `stores`, `auth status`) work without it.
+- `auth status`, `auth test`, `orders` (including the `reorder` dry run) and `stores` start an invisible headless Chrome on the shared profile to check the session, read cookies or read the store feed, and close it when done.
+- `auth login` and the confirmed `orders reorder --confirm` checkout open a visible Chrome and close it when done.
+
+All of these need webwright. If it is absent, opening the browser fails with an install hint.
 
 ## Quick Start
 
@@ -105,7 +108,7 @@ doordash stores list --table
 doordash stores list --limit 20
 
 # Filter stores
-doordash stores list --filter "is_open:eq:true"
+doordash stores list --filter "isOpen:eq:true"
 
 # Select specific properties
 doordash stores list -p id,name,rating
@@ -160,9 +163,6 @@ BASE_URL=https://www.doordash.com
 ADDRESS="123 Main St"
 LATITUDE=38.0505
 LONGITUDE=-87.5005
-
-# Browser settings (true = invisible, false = visible browser)
-HEADLESS=true
 ```
 
 Session data is stored in the standard `cli_tools_shared` profile directory for persistence between commands.
@@ -181,7 +181,8 @@ Session data is stored in the standard `cli_tools_shared` profile directory for 
 This CLI uses a hybrid approach:
 
 1. **Browser Authentication**: Opens Chrome browser once for secure OAuth login
-2. **GraphQL API**: All subsequent data operations use pure HTTP calls with saved session cookies
+2. **GraphQL API**: Order data uses HTTP calls with the saved session cookies
+3. **Browser pages**: The store feed and the confirmed checkout run in Chrome
 
 This provides:
 - **Security**: Proper OAuth flow, no password storage
@@ -231,9 +232,8 @@ This CLI uses Pydantic models for type-safe data handling. All commands return s
 To debug authentication issues:
 
 ```bash
-# Run with visible browser
-export HEADLESS=false
-doordash auth login
+# Sign in again in a visible browser
+doordash auth login --force
 ```
 
 To test if your session is still valid:
