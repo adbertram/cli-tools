@@ -54,7 +54,7 @@ def create_order(
         raise ClientError("bad_arguments", "The items file lists a product twice.")
     try:
         _fill_cart(store, before, items, required, result, changed)
-        checkout = _price(client, store, max_total, slot_id, tip_cents, result)
+        checkout = _price(client, store, max_total, slot_id, tip_cents, dry_run, result)
         if dry_run:
             result["outcome"] = "quote"
         else:
@@ -139,8 +139,8 @@ def _fill_cart(store, before, items, required, result, changed) -> None:
         raise Rejected("required_item_unavailable", f"Not available in full: {', '.join(short)}")
 
 
-def _price(client, store, max_total, slot_id, tip_cents, result) -> Checkout:
-    checkout = Checkout(client, store)
+def _price(client, store, max_total, slot_id, tip_cents, dry_run, result) -> Checkout:
+    checkout = Checkout(client, store, dry_run)
     slots = result["slots"] = checkout.slots()
     if not slots:
         raise Rejected("slot_unavailable", "The store offers no delivery slots right now.")

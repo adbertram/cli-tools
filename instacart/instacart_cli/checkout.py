@@ -84,8 +84,9 @@ def _slot_record(option: Dict[str, Any]) -> Dict[str, Any]:
 class Checkout:
     """Opens a checkout session. Nothing is ordered until ``place``."""
 
-    def __init__(self, client, store):
+    def __init__(self, client, store, dry_run: bool):
         self._client = client
+        self._dry_run = dry_run
         self._tracking = {"pageViewId": str(uuid.uuid4()), "checkoutTrackingUuid": str(uuid.uuid4())}
         self._resources: Dict[str, Any] = {}
         self._selections: Dict[str, Any] = {}
@@ -248,6 +249,8 @@ class Checkout:
         UNPROVEN: the request and its answers were read from the site's code. It has never
         been sent. The site also sends a reCAPTCHA token, which this tool does not have.
         """
+        if self._dry_run:
+            raise RuntimeError("A dry run never places an order.")
         forter = next((c["value"] for c in self._client.config.cookies if c["name"] == "forterToken"), None)
         return self._client.graphql(
             "FinalizeCheckout",

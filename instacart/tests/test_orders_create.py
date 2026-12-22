@@ -5,6 +5,9 @@ import pytest
 import requests
 
 from conftest import answer
+from instacart_cli.checkout import Checkout
+from instacart_cli.client import get_client
+from instacart_cli.storefront import Storefront
 
 CILANTRO = "items_8801-3177720"  # $0.99
 LIMES = "items_8801-17498856"  # $2.75
@@ -79,6 +82,13 @@ def test_quote(store, instacart, create):
     assert [slot["fee_cents"] for slot in slots] == [899, 799, 199, 199, 199]
     assert order_requests(instacart) == 0
     assert store.cart == {}
+
+
+def test_a_dry_run_checkout_refuses_to_place_the_order(store, instacart):
+    checkout = Checkout(get_client(), Storefront(get_client(), "12"), dry_run=True)
+    with pytest.raises(RuntimeError):
+        checkout.place()
+    assert order_requests(instacart) == 0
 
 
 def test_slot_times_match_what_the_page_shows(store, create, monkeypatch):
