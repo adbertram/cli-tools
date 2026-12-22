@@ -6,11 +6,12 @@ ClickBank exposes two completely separate surfaces that the CLI talks to:
   an ``API_KEY`` and used by the ``orders``, ``products``, and ``quickstats``
   commands.  These commands manage *your own* ClickBank account.
 * The public-but-undocumented marketplace GraphQL endpoint at
-  ``accounts.clickbank.com/graphql`` -- not auth-gated, but Cloudflare blocks
-  vanilla HTTP clients.  Used by the ``marketplace`` commands to search the
-  catalog of products available for affiliate promotion.  Requests are issued
-  from inside a persistent Playwright session so they carry a real browser
-  fingerprint past the WAF.
+  ``accounts.clickbank.com/graphql`` -- not auth-gated, but it answers 403 to
+  a plain HTTP client with no browser User-Agent.  Used by the ``marketplace``
+  commands to search the catalog of products available for affiliate
+  promotion.  Those commands run in a persistent browser session; ``auth
+  status`` and ``auth test`` check the marketplace over HTTP and open no
+  browser.
 
 The marketplace surface does not require credentials; the BROWSER_SESSION
 credential type below just expresses "we keep a persistent browser session
@@ -85,8 +86,8 @@ class Config(BaseConfig):
     def get_browser(self):
         """Return the ClickBank ``BrowserAutomation`` subclass.
 
-        AuthVerifier uses this in ``auth status`` and ``auth login`` to drive
-        the persistent Playwright session for the public marketplace.
+        ``auth login`` and the ``marketplace`` commands drive the persistent
+        browser session through it.
         """
         from .browser import ClickBankBrowser
         return ClickBankBrowser(self)
@@ -104,6 +105,16 @@ class Config(BaseConfig):
             }
         except ClientError as exc:
             return {"api_test": f"failed: {exc}"}
+
+    def test_browser_session(self) -> dict:
+        """Live marketplace check for ``auth status``; opens no browser."""
+        from .marketplace_client import ClientError, check_marketplace
+
+        try:
+            check_marketplace()
+        except ClientError as exc:
+            return {"api_test": f"failed: {exc}"}
+        return {"api_test": "passed"}
 
 
 _configs: dict = {}

@@ -3,25 +3,13 @@
 The marketplace search endpoint at
 ``https://accounts.clickbank.com/graphql`` is not part of the public REST
 documentation.  It is the same endpoint the marketplace SPA at
-``/marketplace.htm`` talks to.  ClickBank's Cloudflare WAF blocks vanilla
-HTTP clients (curl, httpx without browser fingerprint, etc.) before the
-request even reaches GraphQL -- a 403 with a Cloudflare challenge page
-comes back instead.
+``/marketplace.htm`` talks to.  It answers 403 to a plain HTTP client that
+sends no browser User-Agent; with one, it answers without cookies.
 
-We bypass that the only sustainable way: by issuing the request from inside
-a real Chromium session that has already rendered ``/marketplace.htm`` once.
-The browser is the same persistent ``BrowserAutomation`` profile used by
-``auth login`` / ``auth status``, so the user signs in (or just dismisses
-the cookie banner) once and every subsequent marketplace call reuses the
-session cookies.
-
-Why GraphQL via ``page.evaluate(fetch(...))`` instead of an httpx client:
-
-* The Cloudflare WAF gates on TLS fingerprint, JA3, User-Agent, and the
-  ``cf_clearance`` cookie.  Reproducing that from outside the browser is a
-  cat-and-mouse game; running the fetch inside the page sails through with
-  zero maintenance.
-* No CORS hassle -- the request is same-origin from inside the SPA.
+* ``check_marketplace()`` is that plain HTTP request.  ``auth status`` and
+  ``auth test`` use it and open no browser.
+* Marketplace commands issue ``fetch`` from inside a ``/marketplace.htm``
+  page in the persistent ``BrowserAutomation`` profile.
 * The shape of every parameter and field was discovered by capturing live
   XHR traffic from the marketplace UI, so the queries below match what
   ClickBank's own front-end sends.  Do not invent new fields or parameter
@@ -45,9 +33,11 @@ from __future__ import annotations
 import json
 from typing import Any, Dict, List, Optional
 
+import requests
 from cli_tools_shared.activity_log import get_activity_logger
 from cli_tools_shared.data_cache import cached
 from cli_tools_shared.exceptions import ClientError
+from cli_tools_shared.http_session import DEFAULT_BROWSER_HEADERS
 
 from .config import Config, get_config
 from .models.marketplace import (
@@ -211,12 +201,7 @@ class MarketplaceClient:
     # ------------------------------------------------------------------ browser
 
     def _ensure_page(self):
-        """Boot the persistent browser session and land on the marketplace.
-
-        The marketplace page must be fully rendered before we issue
-        ``fetch('/graphql', ...)`` from inside the page; without it Cloudflare
-        rejects the request with a 403 challenge response.
-        """
+        """Boot the persistent browser session and land on the marketplace."""
         if self._page is not None:
             return self._page
         if self._browser is None:
@@ -610,6 +595,40 @@ class MarketplaceClient:
             raise ClientError("vendor nickname is required to build a hoplink")
         affiliate = self.config.affiliate_nickname or "{affiliate}"
         return f"https://hop.clickbank.net/?affiliate={affiliate}&vendor={vendor.upper()}"
+
+
+def check_marketplace() -> None:
+    """Live marketplace check over plain HTTP: no cookies, no browser.
+
+    Raises ``ClientError`` unless the endpoint answers the facets query.
+    """
+    try:
+        response = requests.post(
+            MarketplaceClient.GRAPHQL_ORIGIN + MarketplaceClient.GRAPHQL_PATH,
+            json={"query": FACETS_QUERY, "variables": {"parameters": {}}},
+            headers={
+                "User-Agent": DEFAULT_BROWSER_HEADERS["User-Agent"],
+                "Accept": "application/json",
+            },
+            timeout=30,
+            allow_redirects=False,
+        )
+    except requests.RequestException as exc:
+        raise ClientError(f"ClickBank marketplace request failed: {exc}") from exc
+
+    lines = response.text.strip().splitlines()
+    reason = f"HTTP {response.status_code}: {lines[0][:200] if lines else ''!r}"
+    if response.status_code != 200:
+        raise ClientError(reason)
+    try:
+        payload = response.json()
+    except ValueError as exc:
+        raise ClientError(reason) from exc
+    if not isinstance(payload, dict) or payload.get("errors"):
+        raise ClientError(reason)
+    data = payload.get("data")
+    if not isinstance(data, dict) or not isinstance(data.get("marketplaceSearch"), dict):
+        raise ClientError(reason)
 
 
 _marketplace_client: Optional[MarketplaceClient] = None

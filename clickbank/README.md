@@ -22,6 +22,8 @@ clickbank auth status
 
 `auth login` stores the raw ClickBank API key used in the `Authorization` header. The CLI does not use Bearer tokens for these commands.
 
+`auth status` and `auth test` check the marketplace with a live HTTP request and open no browser window. `marketplace` commands still use the browser session.
+
 ## Commands
 
 ### Orders

@@ -39,7 +39,7 @@ After every `clickbank` command, inspect stdout. If it is JSON with `type: "ai_i
 </principle>
 
 <principle name="Marketplace Browser Session">
-The `marketplace` command group talks to ClickBank's private GraphQL endpoint via a persistent Playwright session. Before the first `marketplace` call in a fresh environment, run `clickbank auth login --credential-type browser_session` to boot the session (the marketplace is public, so you do not have to sign in; dismiss any cookie banner and press Enter when prompted). The `hoplink` subcommand is offline and works without the session.
+The `marketplace` command group talks to ClickBank's private GraphQL endpoint via a persistent Playwright session. Before the first `marketplace` call in a fresh environment, run `clickbank auth login --credential-type browser_session` to boot the session (the marketplace is public, so you do not have to sign in; dismiss any cookie banner and press Enter when prompted). The `hoplink` subcommand is offline and works without the session. `clickbank auth status` and `clickbank auth test` check the marketplace with a live HTTP request and open no browser window.
 </principle>
 
 <principle name="Command Groups">
