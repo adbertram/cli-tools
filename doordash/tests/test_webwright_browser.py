@@ -88,3 +88,20 @@ def test_cookie_read_opens_headless_chrome_without_a_url(monkeypatch, tmp_path):
     assert DoorDashBrowser.AUTH_CHECK_URL == ""
     assert browser.live_cookies() == [{"name": "session"}]
     assert opened == [("", False)]
+
+
+def test_login_is_verified_on_home():
+    class _Page:
+        def __init__(self):
+            self.calls = []
+
+        def goto(self, url):
+            self.calls.append(("goto", url))
+
+        def wait_for_timeout(self, ms):
+            self.calls.append(("wait", ms))
+
+    page = _Page()
+    DoorDashBrowser(_Config())._on_authenticated(page)
+
+    assert page.calls == [("goto", "https://www.doordash.com/home"), ("wait", 2000)]
