@@ -101,5 +101,83 @@
     "variables": {
       "retailerId": ""
     }
+  },
+  "GetLastUserLocation": {
+    "sha256Hash": "6c76952dbbaf5fe8b79d2ae6dc96af8ccca133285868e7efb9a81ffe624e37e1",
+    "variables": {}
+  },
+  "ActiveCartId": {
+    "sha256Hash": "6803f97683d706ab6faa3c658a0d6766299dbe1ff55f78b720ca2ef77de7c5c7",
+    "variables": {
+      "addressId": "",
+      "shopId": ""
+    }
+  },
+  "SearchResultsPlacements": {
+    "sha256Hash": "4c99368ecc44b1a9578e35e56357cfbf6cdcf681f314d2dd7645bdc09db5da58",
+    "variables": {
+      "query": "",
+      "filters": [],
+      "disableReformulation": false,
+      "disableLlm": false,
+      "forceInspiration": false,
+      "includeDebugInfo": false,
+      "shopId": "",
+      "postalCode": "",
+      "zoneId": "",
+      "first": 4
+    }
+  },
+  "UpdateCartItemsMutation": {
+    "sha256Hash": "a9fbef2a0ffca4b5947b5ba05bf9768b2807774ed909118dbae5569a7fd538ed",
+    "variables": {
+      "cartItemUpdates": [],
+      "cartType": "",
+      "cartId": "",
+      "requestTimestamp": 0
+    }
+  },
+  "CartTotalsStorefront": {
+    "sha256Hash": "696f2583bc7520bd8eccf1ad10dd65836bd3aa07f031d367902dc7f10c554f3b",
+    "variables": {
+      "cartId": "",
+      "shopId": ""
+    }
+  },
+  "InitializeCheckout": {
+    "sha256Hash": "1d92bee026d907fe48b5aabdfea681cac71cafe518be497636c13d7ed966e2fe",
+    "variables": {
+      "cartId": "",
+      "shopId": "",
+      "userLocation": {},
+      "serviceType": "",
+      "clientInfo": {},
+      "checkoutCreationTrackingParams": {},
+      "surface": ""
+    }
+  },
+  "UpdateCheckout": {
+    "sha256Hash": "1e4dffc5e8cb72720f480139dd21054b6d73b32bc8a30d04f506348629693dd6",
+    "variables": {
+      "checkoutSessionId": "",
+      "checkoutUpdates": {},
+      "checkoutCreationTrackingParams": {}
+    }
+  },
+  "CheckoutDraftOrderInvoiceV2": {
+    "sha256Hash": "538818fa811932283c75c292ee7b9e441224becce560be1adec13704312f90c7",
+    "variables": {
+      "checkoutSessionId": "",
+      "checkoutCreationTrackingParams": {}
+    }
+  },
+  "FinalizeCheckout": {
+    "sha256Hash": "26f7cb83d003ed7bea80df37d982d2f28c89010f96b646b7c6bbb1c1e45ca19d",
+    "variables": {
+      "checkoutSessionId": "",
+      "paymentsClientInfo": {},
+      "checkoutCreationTrackingParams": {},
+      "riskData": {}
+    }
   }
 }

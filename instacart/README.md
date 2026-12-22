@@ -10,14 +10,13 @@ Use it when you need scriptable, JSON-first access from agents, automation, or t
 
 This CLI uses browser session cookies for authentication (not API keys). This approach works for consumer accounts.
 
-### How to Authenticate
+### Where the sign-in lives
 
-1. Use Playwright MCP to open https://www.instacart.com
-2. Log in to your account
-3. Capture cookies using `browser_run_code` to get cookies from the page context
-4. Save the session to `~/.local/share/cli-tools/instacart/authentication_profiles/default/session.json`
+The CLI does not sign in by itself yet: `instacart auth login` only prints instructions. It needs the cookies of a signed-in browser saved in `~/.local/share/cli-tools/instacart/authentication_profiles/default/session.json`. `instacart auth login --force` and `instacart auth logout` delete that file, so keep a copy before running either.
 
-The session.json file holds the cookies only:
+`instacart auth status` reports `cookie_days_left`, the whole days until the sign-in cookie expires.
+
+The CLI reads two things from session.json:
 ```json
 {
   "cookies": [...],
@@ -45,8 +44,12 @@ instacart auth status
 # List orders
 instacart orders list
 
-# View your carts
-instacart cart summary
+# Find something at a store, and see that store's cart
+instacart products search --retailer 12 "whole milk"
+instacart cart list --retailer 12
+
+# Price an order without placing it
+instacart orders create --retailer 12 --items items.json --max-total 15000 --dry-run
 
 # Get user info
 instacart user me
@@ -105,20 +108,86 @@ What to know about the values:
 - `brand` and `size` come from the store's catalog as it is today, so both are `null` for a product the store no longer lists.
 - Items sold by weight have the price per pound in `unit_price_cents` and the number put in the cart in `quantity`. `total_cents` is what was charged.
 - A `replaced` item is the product that arrived. A `refunded` item has `total_cents` 0.
-- `item_id` is Instacart's `item_...` id for the product at that store. Carts and the catalog use `items_<location>-<product_id>` ids and carry this one as `legacyV3Id`.
+- `item_id` has the form `items_<location>-<product_id>`, the same one `products search`, `cart` and `orders create` use. The location is the one the order came from. A retailer can deliver from more than one, so commands that take an item id use the product number in it and look that up at the shop that delivers now.
 - `item_count` is `null` for some 2018 and 2019 orders, where Instacart returns no items.
 - Two stores ordered in one checkout are two orders, but Instacart looks their detail up by an id they share. When it answers with the other store's order, `orders get` reports `not_found` instead of printing the wrong one.
 
 Requests are at least 1.5 seconds apart, so `--all` takes about 3 seconds per 20 orders. `orders get` sends four requests.
 
+### Products
+
+```bash
+instacart products search --retailer 12 "whole milk"
+instacart products search --retailer 12 limes --limit 5 --table
+```
+
+`--retailer` is the `retailer_id` that `orders list` prints (12 is ALDI, 216 is Schnucks). Every command that takes it works on the shop that delivers to the address the account last used on Instacart; a store that does not deliver there is `not_found`.
+
+Results are in Instacart's best-match order, without its ads and suggestions; there is no other order to choose. Each has `item_id`, `product_id`, `name`, `brand`, `size`, `price_cents` and `in_stock`. One search returns what Instacart sends for the first page, about 100 products at most.
+
 ### Cart
 
 ```bash
+# One store's cart, with item ids and prices
+instacart cart list --retailer 12
+
+# Change it. Each prints the cart afterwards
+instacart cart add --retailer 12 --item ITEM_ID --quantity 2
+instacart cart remove --retailer 12 --item ITEM_ID
+instacart cart clear --retailer 12
+
+# Every store's cart, without prices
 instacart cart list
 instacart cart list --store ALDI --table
 instacart cart summary
-instacart cart summary --table
 ```
+
+The cart is the one the household sees on the website and in the app. `cart add` adds to the quantity already there. `cart remove` takes the item out whatever its quantity. `cart clear` empties the cart without asking.
+
+### Ordering
+
+```bash
+# Price an order and put the cart back
+instacart orders create --retailer 12 --items items.json --max-total 15000 --dry-run
+
+# Place it. THIS SPENDS MONEY
+instacart orders create --retailer 12 --items items.json --max-total 15000 --slot SLOT_ID --required ITEM_ID,ITEM_ID
+```
+
+`items.json` is `[{"item_id": "...", "quantity": 1.0, "name": "..."}]`. The order is those items plus whatever is already in that store's cart.
+
+**Placing an order is unproven.** The dry run is tested against Instacart. The final order request, and changing the slot or tip, are written from the website's code and have never been sent. Known risks:
+
+- The website sends a reCAPTCHA token with the order. The CLI has none, so Instacart may refuse.
+- The website may answer the order with one more step before it counts, such as a short wait to confirm. The CLI sends one request only, so it reports that as `unknown`.
+
+What a run does:
+
+1. Reads the cart and adds the items. An item already there is raised to the quantity asked for, never lowered. Items out of stock are left out.
+2. Opens checkout and reads the delivery slots, the charges and the tip. Without `--slot`, a dry run uses the earliest slot. Without `--tip-cents`, the tip is the one Instacart preselects.
+3. Stops if a rule below applies. Dry runs follow the same rules.
+4. Sends the order once, unless it is a dry run. It never repeats the request.
+5. Puts the cart back after a dry run or a stop.
+
+| `outcome` | Meaning | Exit |
+|---|---|---|
+| `quote` | Dry run finished. Nothing was ordered | 0 |
+| `placed` | Instacart confirmed the order; `order_id` is set | 0 |
+| `rejected` | Nothing was ordered; `reason` and `reason_detail` say why | 3 |
+| `unknown` | The order was sent and the answer was unclear. Look at `orders list` before trying again | 4 |
+
+| `reason` | Meaning |
+|---|---|
+| `over_max_total` | The total, with fees, tax, tip and everything already in the cart, is more than `--max-total` |
+| `required_item_unavailable` | A `--required` item is out of stock, short or replaced |
+| `item_not_found` | The store has no item with that id |
+| `slot_unavailable` | The slot is no longer offered, or there are none |
+| `checkout_blocked` | Checkout needs a person, for example for the card's security code, or Instacart refused the order |
+
+- `total_cents` is the total on the checkout page. Instacart holds a larger amount on the card until the order is final, and can add a bag fee after delivery.
+- `subtotal_cents`, `fees_cents`, `tax_cents` and `tip_cents` are `null` when the checkout page's lines do not add up to its total.
+- `fee_cents` on a slot is the full price shown for that slot. For the fastest one it covers both the delivery fee and the priority fee.
+- If something fails after items were added, the CLI puts the cart back and reports the error. After `bot_blocked` it sends nothing more, and the message names the items that may still be in the cart.
 
 ### User Account
 
@@ -192,12 +261,13 @@ instacart orders list --filter "status:eq:delivered" --filter "created_at:gte:20
 | `--since` | | Read every order placed on or after a date (YYYY-MM-DD) |
 | `--filter` | `-f` | Filter results (field:op:value) |
 | `--properties` | `-p` | Comma-separated fields to include |
+| `--retailer` | | Retailer id, as `orders list` prints it |
 | `--force` | `-F` | Force operation (e.g., clear session) |
 | `--version` | `-v` | Show version and exit |
 
 ## Errors
 
-A failed `cart`, `orders` or `user` command, or a mistyped command line, prints one value on standard output and exits non-zero:
+A failed `cart`, `orders`, `products` or `user` command, or a mistyped command line, prints one value on standard output and exits non-zero:
 
 ```json
 {"error": {"code": "session_expired", "message": "Session has expired. Run 'instacart auth login' to refresh."}}
@@ -209,8 +279,7 @@ A failed `cart`, `orders` or `user` command, or a mistyped command line, prints 
 | `bot_blocked` | Instacart refused or challenged the request. The CLI stops at once and does not retry |
 | `network` | No answer, or server errors, after retrying |
 | `bad_arguments` | The command line is wrong |
-| `not_found` | No such order |
-| `not_supported` | The command does not work yet |
+| `not_found` | No such order, store or item |
 | `api_error` | Instacart reported any other problem |
 
 ## Exit Codes
@@ -220,6 +289,8 @@ A failed `cart`, `orders` or `user` command, or a mistyped command line, prints 
 | 0 | Success |
 | 1 | General error |
 | 2 | Authentication/credential error, or a mistyped command line |
+| 3 | `orders create` stopped and ordered nothing |
+| 4 | `orders create` sent the order and got no clear answer |
 | 130 | User interrupted (Ctrl+C) |
 
 ## Examples
@@ -261,8 +332,9 @@ Session data is stored in `~/.local/share/cli-tools/instacart/authentication_pro
 
 ### Limitations
 
-- **Order creation**: Creating orders requires cart operations and checkout flow which are not yet supported. Use the Instacart website or app to create orders.
-- **Session expiration**: Browser sessions may expire. Re-authenticate by capturing new cookies when API calls fail.
+- **Placing orders** is unproven; see Ordering above.
+- **Delivery only**: pickup shops are not used.
+- **Signing in** is manual: when the session expires, save new cookies in session.json.
 
 ## Requirements
 

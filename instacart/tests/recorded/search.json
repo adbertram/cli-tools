@@ -1,0 +1,118 @@
+{
+ "data": {
+  "searchResultsPlacements": {
+   "placements": [
+    {
+     "content": {
+      "__typename": "AdsSearchDisplayCreativePlacement"
+     }
+    },
+    {
+     "content": {
+      "__typename": "SearchContentManagementSearchItemGridHeader"
+     }
+    },
+    {
+     "content": {
+      "__typename": "SearchContentManagementSearchItemGrid",
+      "itemIds": [
+       "items_8801-17498856",
+       "items_8801-455048",
+       "items_8801-16553260"
+      ]
+     }
+    },
+    {
+     "content": {
+      "__typename": "SearchContentManagementSearchItemGrid",
+      "itemIds": [
+       "items_8801-20984228",
+       "items_8801-16527122",
+       "items_8801-16567013"
+      ]
+     }
+    },
+    {
+     "content": {
+      "__typename": "SearchContentManagementSearchItemGrid",
+      "itemIds": [
+       "items_8801-280254"
+      ]
+     }
+    },
+    {
+     "content": {
+      "__typename": "SearchContentManagementSearchItemGridHeader"
+     }
+    },
+    {
+     "content": {
+      "__typename": "SearchContentManagementSearchItemGrid",
+      "itemIds": [
+       "items_8801-20208918",
+       "items_8801-19242784",
+       "items_8801-3177720"
+      ]
+     }
+    },
+    {
+     "content": {
+      "__typename": "SearchContentManagementSearchFrequentlyBoughtWithCarousel"
+     }
+    },
+    {
+     "content": {
+      "__typename": "SearchContentManagementSearchItemGrid",
+      "itemIds": [
+       "items_8801-16383764",
+       "items_8801-26291793",
+       "items_8801-17770879"
+      ]
+     }
+    },
+    {
+     "content": {
+      "__typename": "SearchContentManagementSearchItemGrid",
+      "itemIds": [
+       "items_8801-20151060",
+       "items_8801-23170768",
+       "items_8801-17736837"
+      ]
+     }
+    },
+    {
+     "content": {
+      "__typename": "SearchContentManagementSearchItemGrid",
+      "itemIds": [
+       "items_8801-18649450",
+       "items_8801-112653468",
+       "items_8801-18775019"
+      ]
+     }
+    },
+    {
+     "content": {
+      "__typename": "SearchContentManagementSearchItemCarousel",
+      "itemIds": [
+       "items_8801-16553260",
+       "items_8801-16527122",
+       "items_8801-3296059",
+       "items_8801-16567013",
+       "items_8801-18649240",
+       "items_8801-55040844",
+       "items_8801-20452535",
+       "items_8801-45750251",
+       "items_8801-19418044",
+       "items_8801-45751261",
+       "items_8801-18647815",
+       "items_8801-21409451",
+       "items_8801-24519507",
+       "items_8801-20130671",
+       "items_8801-19686962"
+      ]
+     }
+    }
+   ]
+  }
+ }
+}

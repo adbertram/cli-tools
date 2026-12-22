@@ -15,10 +15,11 @@ app = create_app(
 app.info.cls = JsonErrorGroup
 
 # Register command modules
-from .commands import auth, cart, orders, user
+from .commands import auth, cart, orders, products, user
 app.add_typer(auth.app, name="auth", help="Manage Instacart authentication")
 register_commands(app, get_config, cart, name="cart", help="Manage shopping cart")
 register_commands(app, get_config, orders, name="orders", help="Manage Instacart orders")
+register_commands(app, get_config, products, name="products", help="Find products at a store")
 register_commands(app, get_config, user, name="user", help="Manage user account")
 app.add_typer(create_cache_app(get_config), name="cache")
 

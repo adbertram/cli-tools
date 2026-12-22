@@ -1,0 +1,220 @@
+{
+ "data": {
+  "initializeCheckout": {
+   "__typename": "CheckoutInitializeCheckoutSuccessResponse",
+   "checkoutData": {
+    "checkoutSessionId": "checkoutsessionv1_FAKE",
+    "draftOrderToken": "d_FAKE",
+    "customerOrderId": null,
+    "retailerId": "12",
+    "cartId": "5001"
+   },
+   "checkoutResourceRequirements": {
+    "pendingRequirements": []
+   },
+   "checkoutResourceSelections": {
+    "selections": [
+     {
+      "resourceRequirementIdentifier": "tipsResourceRequirementIdentifier",
+      "customTipAmount": null,
+      "tipInputToken": "RkxBVHsiYW1vdW50Ijp7ImFtb3VudCI6IjIuMCIsImN1cnJlbmN5X2NvZGUiOiJVU0QifX0=",
+      "__typename": "CheckoutCheckoutSelectionsTipsSelection"
+     },
+     {
+      "resourceRequirementIdentifier": "pricedServiceOptionsResourceRequirementIdentifier",
+      "serviceOptionSelectionToken": "v3.CMqA-7YBcgMI1wiCARAKBgib6KvZBhIGCKuErNkG",
+      "__typename": "CheckoutCheckoutSelectionsServiceOptionSelection"
+     }
+    ]
+   },
+   "checkoutResourceCollection": {
+    "resources": [
+     {
+      "__typename": "CheckoutCheckoutResourcesPricedServiceOptionsResource",
+      "resourceRequirementIdentifier": "pricedServiceOptionsResourceRequirementIdentifier",
+      "pricedServiceOptions": {
+       "__typename": "CheckoutPricedServiceOptionsPresentableFormat",
+       "presentableFormat": {
+        "layeredOptions": [
+         {
+          "layeredOption": {
+           "__typename": "CheckoutPricedServiceOptionsSingleSelectionOption",
+           "disabled": false,
+           "serviceOption": {
+            "serviceOptionId": "383696970",
+            "serviceOptionToken": "v3.CMqA-7YBcgMI1wiCARAKBgib6KvZBhIGCKuErNkG",
+            "viewSection": {
+             "priceFormattedAttributesString": {
+              "sections": [
+               {
+                "text": "$8.99"
+               }
+              ]
+             },
+             "postCheckoutDateString": "Today, Dec 22",
+             "postCheckoutTimeString": "4:05pm–5:05pm"
+            }
+           }
+          }
+         },
+         {
+          "layeredOption": {
+           "__typename": "CheckoutPricedServiceOptionsSingleSelectionOption",
+           "disabled": false,
+           "serviceOption": {
+            "serviceOptionId": "196625589",
+            "serviceOptionToken": "v3.CLWJ4V1yAwjXCIIBEAoGCKP2q9kGEgYI65qs2QY",
+            "viewSection": {
+             "priceFormattedAttributesString": {
+              "sections": [
+               {
+                "text": "$7.99"
+               }
+              ]
+             },
+             "postCheckoutDateString": "Today, Dec 22",
+             "postCheckoutTimeString": "4:35pm–5:53pm"
+            }
+           }
+          }
+         },
+         {
+          "layeredOption": {
+           "__typename": "CheckoutPricedServiceOptionsScheduleSelectionOption",
+           "dateGroups": [
+            {
+             "serviceOptionLines": [
+              {
+               "serviceOptionId": "10595704229",
+               "serviceOptionToken": "v3.CKW7trwncgMI1wiCARAKBgiAnqzZBhIGCKDWrNkG",
+               "viewSection": {
+                "priceFormattedAttributesString": {
+                 "sections": [
+                  {
+                   "text": "$1.99"
+                  }
+                 ]
+                },
+                "postCheckoutDateString": "Today, Dec 22",
+                "postCheckoutTimeString": "6pm–8pm"
+               }
+              }
+             ]
+            },
+            {
+             "serviceOptionLines": [
+              {
+               "serviceOptionId": "10608645160",
+               "serviceOptionToken": "v3.CKiozMIncgMI1wiCARAKBgjww6_ZBhIGCJD8r9kG",
+               "viewSection": {
+                "priceFormattedAttributesString": {
+                 "sections": [
+                  {
+                   "text": "$1.99"
+                  }
+                 ]
+                },
+                "postCheckoutDateString": "Tomorrow, Dec 23",
+                "postCheckoutTimeString": "9am–11am"
+               }
+              },
+              {
+               "serviceOptionId": "10608645037",
+               "serviceOptionToken": "v3.CK2nzMIncgMI1wiCARAKBgiA4K_ZBhIGCKCYsNkG",
+               "viewSection": {
+                "priceFormattedAttributesString": {
+                 "sections": [
+                  {
+                   "text": "$1.99"
+                  }
+                 ]
+                },
+                "postCheckoutDateString": "Tomorrow, Dec 23",
+                "postCheckoutTimeString": "10am–Noon"
+               }
+              }
+             ]
+            }
+           ]
+          }
+         }
+        ]
+       }
+      }
+     },
+     {
+      "__typename": "CheckoutCheckoutResourcesTipsResource",
+      "resourceRequirementIdentifier": "tipsResourceRequirementIdentifier",
+      "tipResponse": {
+       "tipOptions": [
+        {
+         "tipInputToken": "RkxBVHsiYW1vdW50Ijp7ImFtb3VudCI6IjEuMCIsImN1cnJlbmN5X2NvZGUiOiJVU0QifX0=",
+         "amount": {
+          "amount": 1.0,
+          "currencyCode": "USD"
+         },
+         "isDefault": false
+        },
+        {
+         "tipInputToken": "RkxBVHsiYW1vdW50Ijp7ImFtb3VudCI6IjIuMCIsImN1cnJlbmN5X2NvZGUiOiJVU0QifX0=",
+         "amount": {
+          "amount": 2.0,
+          "currencyCode": "USD"
+         },
+         "isDefault": true
+        },
+        {
+         "tipInputToken": "RkxBVHsiYW1vdW50Ijp7ImFtb3VudCI6IjQuMCIsImN1cnJlbmN5X2NvZGUiOiJVU0QifX0=",
+         "amount": {
+          "amount": 4.0,
+          "currencyCode": "USD"
+         },
+         "isDefault": false
+        },
+        {
+         "tipInputToken": "RkxBVHsiYW1vdW50Ijp7ImFtb3VudCI6IjYuMCIsImN1cnJlbmN5X2NvZGUiOiJVU0QifX0=",
+         "amount": {
+          "amount": 6.0,
+          "currencyCode": "USD"
+         },
+         "isDefault": false
+        }
+       ]
+      }
+     },
+     {
+      "__typename": "CheckoutCheckoutResourcesPaymentsResource",
+      "resourceRequirementIdentifier": "paymentsResourceRequirementIdentifier",
+      "buyFlowInstruments": {
+       "ownershipVerificationRequiredInstruments": null,
+       "payWithSectionV2": {
+        "rows": [
+         {
+          "savedPaymentMethods": [
+           {
+            "instrumentReference": "credit_1",
+            "instrumentType": "creditCard",
+            "isSelected": true
+           },
+           {
+            "instrumentReference": "credit_2",
+            "instrumentType": "creditCard",
+            "isSelected": false
+           }
+          ]
+         },
+         {}
+        ]
+       }
+      }
+     }
+    ]
+   },
+   "viewSection": {
+    "buttons": {
+     "optInTermsAndConditionsVariant": "false"
+    }
+   }
+  }
+ }
+}

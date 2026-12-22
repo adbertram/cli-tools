@@ -1,0 +1,9 @@
+{
+ "data": {
+  "shopBasket": {
+   "cartId": "5001",
+   "cartType": "grocery",
+   "orderDeliveryId": null
+  }
+ }
+}

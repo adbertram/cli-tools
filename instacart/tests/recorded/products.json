@@ -1,0 +1,246 @@
+{
+ "data": {
+  "items": [
+   {
+    "id": "items_8801-17498856",
+    "name": "Limes",
+    "size": "1 lb",
+    "brandName": null,
+    "productId": "17498856",
+    "availability": {
+     "available": true,
+     "stockLevel": "highlyInStock"
+    },
+    "quantityAttributes": {
+     "increment": 1.0,
+     "max": 500.0,
+     "min": 1.0,
+     "quantityType": "each"
+    },
+    "price": {
+     "viewSection": {
+      "itemCard": {
+       "priceString": "$2.75"
+      }
+     }
+    }
+   },
+   {
+    "id": "items_8801-455048",
+    "name": "Lemons",
+    "size": "2 lb",
+    "brandName": null,
+    "productId": "455048",
+    "availability": {
+     "available": true,
+     "stockLevel": "highlyInStock"
+    },
+    "quantityAttributes": {
+     "increment": 1.0,
+     "max": 500.0,
+     "min": 1.0,
+     "quantityType": "each"
+    },
+    "price": {
+     "viewSection": {
+      "itemCard": {
+       "priceString": "$4.09"
+      }
+     }
+    }
+   },
+   {
+    "id": "items_8801-16553260",
+    "name": "Fresh Navel Oranges",
+    "size": "4 lb",
+    "brandName": null,
+    "productId": "16553260",
+    "availability": {
+     "available": true,
+     "stockLevel": "highlyInStock"
+    },
+    "quantityAttributes": {
+     "increment": 1.0,
+     "max": 500.0,
+     "min": 1.0,
+     "quantityType": "each"
+    },
+    "price": {
+     "viewSection": {
+      "itemCard": {
+       "priceString": "$2.69"
+      }
+     }
+    }
+   },
+   {
+    "id": "items_8801-20984228",
+    "name": "Seedless Lemons",
+    "size": "1 lb",
+    "brandName": "wonderful citrus",
+    "productId": "20984228",
+    "availability": {
+     "available": true,
+     "stockLevel": "highlyInStock"
+    },
+    "quantityAttributes": {
+     "increment": 1.0,
+     "max": 500.0,
+     "min": 1.0,
+     "quantityType": "each"
+    },
+    "price": {
+     "viewSection": {
+      "itemCard": {
+       "priceString": "$3.55"
+      }
+     }
+    }
+   },
+   {
+    "id": "items_8801-16527122",
+    "name": "Mandarin Oranges",
+    "size": "3 lb",
+    "brandName": null,
+    "productId": "16527122",
+    "availability": {
+     "available": true,
+     "stockLevel": "highlyInStock"
+    },
+    "quantityAttributes": {
+     "increment": 1.0,
+     "max": 500.0,
+     "min": 1.0,
+     "quantityType": "each"
+    },
+    "price": {
+     "viewSection": {
+      "itemCard": {
+       "priceString": "$2.69"
+      }
+     }
+    }
+   },
+   {
+    "id": "items_8801-16567013",
+    "name": "Specially Selected Cara Cara Oranges",
+    "size": "3 lb",
+    "brandName": "specially selected",
+    "productId": "16567013",
+    "availability": {
+     "available": true,
+     "stockLevel": "inStock"
+    },
+    "quantityAttributes": {
+     "increment": 1.0,
+     "max": 500.0,
+     "min": 1.0,
+     "quantityType": "each"
+    },
+    "price": {
+     "viewSection": {
+      "itemCard": {
+       "priceString": "$4.29"
+      }
+     }
+    }
+   },
+   {
+    "id": "items_8801-280254",
+    "name": "Grapefruit",
+    "size": "5 lb",
+    "brandName": null,
+    "productId": "280254",
+    "availability": {
+     "available": true,
+     "stockLevel": "highlyInStock"
+    },
+    "quantityAttributes": {
+     "increment": 1.0,
+     "max": 500.0,
+     "min": 1.0,
+     "quantityType": "each"
+    },
+    "price": {
+     "viewSection": {
+      "itemCard": {
+       "priceString": "$5.49"
+      }
+     }
+    }
+   },
+   {
+    "id": "items_8801-20208918",
+    "name": "Nature's Nectar 100% Lime Juice",
+    "size": "32 fl oz",
+    "brandName": "nature's nectar",
+    "productId": "20208918",
+    "availability": {
+     "available": true,
+     "stockLevel": "highlyInStock"
+    },
+    "quantityAttributes": {
+     "increment": 1.0,
+     "max": 500.0,
+     "min": 1.0,
+     "quantityType": "each"
+    },
+    "price": {
+     "viewSection": {
+      "itemCard": {
+       "priceString": "$2.55"
+      }
+     }
+    }
+   },
+   {
+    "id": "items_8801-19242784",
+    "name": "Green Grapes, per lb",
+    "size": "per lb",
+    "brandName": null,
+    "productId": "19242784",
+    "availability": {
+     "available": true,
+     "stockLevel": "inStock"
+    },
+    "quantityAttributes": {
+     "increment": 1.0,
+     "max": 500.0,
+     "min": 1.0,
+     "quantityType": "each"
+    },
+    "price": {
+     "viewSection": {
+      "itemCard": {
+       "priceString": "$4.48 /pkg (est.)"
+      }
+     }
+    }
+   },
+   {
+    "id": "items_8801-3177720",
+    "name": "Cilantro Bunch, each",
+    "size": "1 each",
+    "brandName": null,
+    "productId": "3177720",
+    "availability": {
+     "available": true,
+     "stockLevel": "highlyInStock"
+    },
+    "quantityAttributes": {
+     "increment": 1.0,
+     "max": 500.0,
+     "min": 1.0,
+     "quantityType": "each"
+    },
+    "price": {
+     "viewSection": {
+      "itemCard": {
+       "priceString": "$0.99"
+      }
+     }
+    }
+   }
+  ]
+ }
+}

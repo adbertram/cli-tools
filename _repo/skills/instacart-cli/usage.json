@@ -1,8 +1,8 @@
 {
   "tool": "instacart",
   "description": "CLI interface for Instacart API",
-  "discovered_at": "2026-12-22T20:02:28Z",
-  "total_commands": 20,
+  "discovered_at": "2026-12-22T20:38:08Z",
+  "total_commands": 24,
   "global_options": [
     {
       "name": "--version",
@@ -316,9 +316,81 @@
         }
       ],
       "commands": {
-        "list": {
-          "help": "List all cart items.",
+        "add": {
+          "help": "Add an item to a store's cart and show the cart.",
           "examples": [
+            "instacart cart add --retailer 12 --item ITEM_ID --quantity 2"
+          ],
+          "arguments": [],
+          "options": [
+            {
+              "name": "--retailer",
+              "type": "TEXT",
+              "required": true,
+              "help": "Retailer id, as listed by 'orders list'"
+            },
+            {
+              "name": "--item",
+              "type": "TEXT",
+              "required": true,
+              "help": "Item id, as listed by 'products search'"
+            },
+            {
+              "name": "--quantity",
+              "type": "FLOAT",
+              "required": true,
+              "help": "How many to add to what is already there",
+              "short": "-q"
+            },
+            {
+              "name": "--table",
+              "type": "bool",
+              "required": false,
+              "help": "Display as table",
+              "short": "-t",
+              "takes_value": false
+            },
+            {
+              "name": "--profile",
+              "type": "TEXT",
+              "required": false,
+              "help": "Auth profile name"
+            }
+          ]
+        },
+        "clear": {
+          "help": "Take everything out of a store's cart, at once and without asking, and show the cart.",
+          "examples": [
+            "instacart cart clear --retailer 12"
+          ],
+          "arguments": [],
+          "options": [
+            {
+              "name": "--retailer",
+              "type": "TEXT",
+              "required": true,
+              "help": "Retailer id, as listed by 'orders list'"
+            },
+            {
+              "name": "--table",
+              "type": "bool",
+              "required": false,
+              "help": "Display as table",
+              "short": "-t",
+              "takes_value": false
+            },
+            {
+              "name": "--profile",
+              "type": "TEXT",
+              "required": false,
+              "help": "Auth profile name"
+            }
+          ]
+        },
+        "list": {
+          "help": "List all cart items, or one store's cart with item ids and prices.",
+          "examples": [
+            "instacart cart list --retailer 12",
             "instacart cart list",
             "instacart cart list --table",
             "instacart cart list --store ALDI"
@@ -340,6 +412,47 @@
               "required": false,
               "help": "Filter by store name",
               "short": "-s"
+            },
+            {
+              "name": "--retailer",
+              "type": "TEXT",
+              "required": false,
+              "help": "Retailer id, as listed by 'orders list': show only that store's cart"
+            },
+            {
+              "name": "--profile",
+              "type": "TEXT",
+              "required": false,
+              "help": "Auth profile name"
+            }
+          ]
+        },
+        "remove": {
+          "help": "Take an item out of a store's cart, whatever its quantity, and show the cart.",
+          "examples": [
+            "instacart cart remove --retailer 12 --item ITEM_ID"
+          ],
+          "arguments": [],
+          "options": [
+            {
+              "name": "--retailer",
+              "type": "TEXT",
+              "required": true,
+              "help": "Retailer id, as listed by 'orders list'"
+            },
+            {
+              "name": "--item",
+              "type": "TEXT",
+              "required": true,
+              "help": "Item id, as listed by 'products search'"
+            },
+            {
+              "name": "--table",
+              "type": "bool",
+              "required": false,
+              "help": "Display as table",
+              "short": "-t",
+              "takes_value": false
             },
             {
               "name": "--profile",
@@ -390,30 +503,55 @@
       ],
       "commands": {
         "create": {
-          "help": "Create a new order. Not supported yet: always reports an error and orders nothing.",
+          "help": "Order items for delivery, together with anything already in that store's cart. WITHOUT --dry-run THIS PLACES A REAL ORDER AND SPENDS MONEY. That last step has never been tried against Instacart. Exits 0 for a quote or a placed order, 3 when it stopped and ordered nothing, 4 when the order was sent and the answer was unclear: check 'orders list' before trying again.",
           "examples": [
-            "instacart orders create --items '[{\"productId\":\"p123\",\"quantity\":2}]'"
+            "instacart orders create --retailer 12 --items items.json --max-total 15000 --dry-run",
+            "instacart orders create --retailer 12 --items items.json --max-total 15000 --slot SLOT_ID"
           ],
-          "usage_instructions": "Create a new order. Required: --items (JSON array of line items). Optional: --address (JSON object), --instructions (delivery instructions).",
           "arguments": [],
           "options": [
             {
-              "name": "--items",
+              "name": "--retailer",
               "type": "TEXT",
               "required": true,
-              "help": "JSON array of line items: [{\"productId\":\"123\",\"quantity\":2}]"
+              "help": "Retailer id, as listed by 'orders list'"
             },
             {
-              "name": "--address",
-              "type": "TEXT",
-              "required": false,
-              "help": "JSON delivery address: {\"street\":\"123 Main\",\"city\":\"NYC\",\"state\":\"NY\",\"zipCode\":\"10001\"}"
+              "name": "--items",
+              "type": "PATH",
+              "required": true,
+              "help": "JSON file of items to order: [{\"item_id\": \"...\", \"quantity\": 1.0, \"name\": \"...\"}]"
             },
             {
-              "name": "--instructions",
+              "name": "--max-total",
+              "type": "INTEGER",
+              "required": true,
+              "help": "[x>=0]  Stop if the whole order costs more, in cents"
+            },
+            {
+              "name": "--slot",
               "type": "TEXT",
               "required": false,
-              "help": "Delivery instructions"
+              "help": "Delivery slot id from a dry run. Required to order; a dry run defaults to the earliest"
+            },
+            {
+              "name": "--required",
+              "type": "TEXT",
+              "required": false,
+              "help": "Comma-separated item ids that must be available in full"
+            },
+            {
+              "name": "--tip-cents",
+              "type": "INTEGER",
+              "required": false,
+              "help": "[x>=0]  Tip in cents (default: the one Instacart preselects)"
+            },
+            {
+              "name": "--dry-run",
+              "type": "bool",
+              "required": false,
+              "help": "Price the order, put the cart back and order nothing",
+              "takes_value": false
             },
             {
               "name": "--profile",
@@ -555,6 +693,72 @@
               "help": "Display as table",
               "short": "-t",
               "takes_value": false
+            },
+            {
+              "name": "--profile",
+              "type": "TEXT",
+              "required": false,
+              "help": "Auth profile name"
+            }
+          ]
+        }
+      }
+    },
+    "products": {
+      "help": "Find products at a store",
+      "arguments": [],
+      "options": [
+        {
+          "name": "--profile",
+          "type": "TEXT",
+          "required": false,
+          "help": "Auth profile name"
+        }
+      ],
+      "commands": {
+        "search": {
+          "help": "Search one store's products, best match first.",
+          "examples": [
+            "instacart products search --retailer 12 \"whole milk\"",
+            "instacart products search --retailer 12 limes --limit 5 --table"
+          ],
+          "arguments": [
+            {
+              "name": "text",
+              "type": "TEXT",
+              "required": true,
+              "help": "What to look for"
+            }
+          ],
+          "options": [
+            {
+              "name": "--retailer",
+              "type": "TEXT",
+              "required": true,
+              "help": "Retailer id, as listed by 'orders list'"
+            },
+            {
+              "name": "--limit",
+              "type": "INTEGER",
+              "required": false,
+              "help": "[x>=1]  Maximum number of products to return",
+              "short": "-l",
+              "default": "20"
+            },
+            {
+              "name": "--table",
+              "type": "bool",
+              "required": false,
+              "help": "Display as table",
+              "short": "-t",
+              "takes_value": false
+            },
+            {
+              "name": "--properties",
+              "type": "TEXT",
+              "required": false,
+              "help": "Comma-separated fields to include",
+              "short": "-p"
             },
             {
               "name": "--profile",

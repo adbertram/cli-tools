@@ -1,0 +1,30 @@
+{
+ "data": {
+  "updateCartItems": {
+   "__typename": "CartsCartItemUpdateSuccessResponse",
+   "cart": {
+    "id": "5001",
+    "itemCount": 1,
+    "cartItemCollection": {
+     "cartItems": [
+      {
+       "id": "7001",
+       "quantity": 1.0,
+       "quantityType": "each",
+       "basketProduct": {
+        "id": "items_8801-3177720",
+        "productId": "3177720"
+       }
+      }
+     ]
+    }
+   },
+   "updatedItemIds": [
+    {
+     "itemId": "items_8801-3177720",
+     "cartItemUpdatePostUpdateAction": null
+    }
+   ]
+  }
+ }
+}

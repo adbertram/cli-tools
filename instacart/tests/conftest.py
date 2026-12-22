@@ -1,4 +1,5 @@
 """Run the real commands against recorded Instacart answers. No test touches the network."""
+import copy
 import json
 from pathlib import Path
 
@@ -35,6 +36,7 @@ class Instacart:
 
     def __init__(self):
         self.answers = {}
+        self.live = {}  # operation -> function of its variables, used when nothing is queued
         self.sent = []
 
     def queue(self, operation, *answers):
@@ -44,7 +46,8 @@ class Instacart:
         payload = kwargs.get("json") or {}
         operation = payload.get("operationName", "receipt")
         self.sent.append({"operation": operation, "url": url, **payload})
-        reply = self.answers[operation].pop(0)
+        queued = self.answers.get(operation)
+        reply = queued.pop(0) if queued else self.live[operation](payload["variables"])
         if isinstance(reply, Exception):
             raise reply
         return reply
@@ -75,6 +78,83 @@ def instacart(save_session, monkeypatch):
     monkeypatch.setattr(requests, "request", site.request)
     monkeypatch.setattr(client_module.time, "sleep", lambda seconds: None)
     return site
+
+
+class Store:
+    """A store at the account's address. Keeps a cart, and answers like the recordings.
+
+    The checkout answers that change or finish an order are made up from the names in the
+    site's code, because those requests have never been sent.
+    """
+
+    def __init__(self, site):
+        self.site = site
+        self.cart = {}  # item id -> quantity
+        self.products = recorded("products.json")["data"]["items"]
+        self.session = recorded("checkout_session.json")["data"]["initializeCheckout"]
+        self.invoice = recorded("invoice.json")
+        for operation, name in (
+            ("GetLastUserLocation", "location.json"),
+            ("HomepageShopCollection", "shops.json"),
+            ("ActiveCartId", "basket.json"),
+            ("SearchResultsPlacements", "search.json"),
+        ):
+            site.live[operation] = lambda variables, name=name: answer(recorded(name))
+        site.live["Items"] = self._items
+        site.live["CartData"] = lambda variables: answer({"data": {"userCart": self._cart()}})
+        site.live["UpdateCartItemsMutation"] = self._update_cart
+        site.live["CartTotalsStorefront"] = self._line_totals
+        site.live["InitializeCheckout"] = lambda variables: answer({"data": {"initializeCheckout": self.session}})
+        site.live["UpdateCheckout"] = self._update_checkout
+        site.live["CheckoutDraftOrderInvoiceV2"] = lambda variables: answer(self.invoice)
+
+    def product(self, item_id):
+        return next(product for product in self.products if product["id"] == item_id)
+
+    def _items(self, variables):
+        return answer({"data": {"items": [p for p in self.products if p["id"] in variables["ids"]]}})
+
+    def _cart(self):
+        lines = [
+            {"id": f"line-{item_id}", "quantity": quantity, "quantityType": "each", "basketProduct": {"id": item_id}}
+            for item_id, quantity in self.cart.items()
+        ]
+        return {"cartItemCollection": {"cartItems": lines}}
+
+    def _update_cart(self, variables):
+        reply = recorded("cart_updated.json")
+        for change in variables["cartItemUpdates"]:
+            self.cart[change["itemId"]] = float(change["quantity"])
+            if not change["quantity"]:
+                del self.cart[change["itemId"]]
+        reply["data"]["updateCartItems"].update(
+            cart=self._cart(), updatedItemIds=[{"itemId": c["itemId"]} for c in variables["cartItemUpdates"]]
+        )
+        return answer(reply)
+
+    def _line_totals(self, variables):
+        lines = []
+        for item_id, quantity in self.cart.items():
+            price = self.product(item_id)["price"]["viewSection"]["itemCard"]["priceString"]
+            total = f"${float(price[1:].split()[0]) * quantity:.2f}"
+            view = {"viewSection": {"itemsPriceString": total}}
+            lines.append({"cartItemId": f"line-{item_id}", "cartItemPricing": view})
+        return answer({"data": {"cartTotals": {"cartLineItems": lines}}})
+
+    def _update_checkout(self, variables):
+        updates, session = variables["checkoutUpdates"], copy.deepcopy(self.session)
+        tip, slot = session["checkoutResourceSelections"]["selections"]
+        if "serviceOptionUpdate" in updates:
+            slot["serviceOptionSelectionToken"] = updates["serviceOptionUpdate"]["serviceOptionToken"]
+        if "tipsUpdate" in updates:
+            tip.update(updates["tipsUpdate"]["tippingFields"], tipInputToken=None)
+        self.session = session
+        return answer({"data": {"updateCheckout": session}})
+
+
+@pytest.fixture
+def store(instacart):
+    return Store(instacart)
 
 
 @pytest.fixture

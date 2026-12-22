@@ -4,7 +4,7 @@ import random
 import time
 from datetime import date, datetime
 from pathlib import Path
-from typing import Any, Dict, List, NoReturn, Optional
+from typing import Any, Dict, List, Optional
 
 import requests
 
@@ -95,7 +95,7 @@ class InstacartClient:
                 return response
         raise ClientError("network", f"Instacart answered HTTP {response.status_code} {attempts} times.")
 
-    def _graphql_request(
+    def graphql(
         self,
         operation_name: str,
         variables: Optional[Dict[str, Any]] = None,
@@ -150,7 +150,7 @@ class InstacartClient:
 
     def _order_page(self, first: int, after: Optional[str] = None) -> Dict[str, Any]:
         variables = {"first": first, **({"after": after} if after else {})}
-        return self._graphql_request("PersonalOrderHistory", variables)["orderDeliveriesConnection"]
+        return self.graphql("PersonalOrderHistory", variables)["orderDeliveriesConnection"]
 
     def list_orders(
         self,
@@ -189,7 +189,7 @@ class InstacartClient:
         if not nodes or nodes[0]["id"] != order_id:
             raise ClientError("not_found", f"No order with id {order_id}.")
 
-        delivery = self._graphql_request("PostCheckoutOrderDelivery", {"orderId": nodes[0]["legacyOrderId"]})[
+        delivery = self.graphql("PostCheckoutOrderDelivery", {"orderId": nodes[0]["legacyOrderId"]})[
             "orderDelivery"
         ]
         # Orders placed at two stores in one checkout share a legacyOrderId.
@@ -211,7 +211,7 @@ class InstacartClient:
         if not product_ids:
             return {}
         shop, address = delivery["shop"], delivery["deliveryAddress"]
-        data = self._graphql_request(
+        data = self.graphql(
             "Items",
             {
                 "ids": [f"items_{shop['retailerLocationId']}-{product_id}" for product_id in product_ids],
@@ -234,15 +234,6 @@ class InstacartClient:
             raise ClientError("api_error", f"The receipt page answered HTTP {response.status_code}.")
         return response.text
 
-    def create_order(self, order_data: Dict[str, Any]) -> NoReturn:
-        """Order creation is not supported yet."""
-        raise ClientError(
-            "not_supported",
-            "Order creation requires cart operations. "
-            "Use the Instacart website or app to create orders, "
-            "then use 'instacart orders list' to view them.",
-        )
-
     def track_order(self, order_id: str) -> Dict[str, Any]:
         """Get tracking information for an order."""
         return tracking_record(*self._order_with_delivery(order_id))
@@ -259,7 +250,7 @@ class InstacartClient:
         Returns:
             User data dict
         """
-        data = self._graphql_request("CurrentUserFields")
+        data = self.graphql("CurrentUserFields")
 
         # Extract user from response
         user = data.get("currentUser", data)
@@ -289,7 +280,7 @@ class InstacartClient:
         Returns:
             List of address dicts
         """
-        data = self._graphql_request("UserAddresses")
+        data = self.graphql("UserAddresses")
 
         # Extract from userAddresses (not currentUser.addresses)
         addresses = data.get("userAddresses", [])
@@ -322,7 +313,7 @@ class InstacartClient:
         Returns:
             List of cart dicts
         """
-        data = self._graphql_request("PersonalActiveCarts")
+        data = self.graphql("PersonalActiveCarts")
 
         # Response structure: { userCarts: { carts: [...] } }
         user_carts = data.get("userCarts", {})
@@ -357,7 +348,7 @@ class InstacartClient:
         Returns:
             Cart details with item quantities
         """
-        data = self._graphql_request("CartData", {"id": cart_id})
+        data = self.graphql("CartData", {"id": cart_id})
         return data.get("userCart", {})
 
     def get_cart_with_prices(self, cart_id: str) -> Dict[str, Any]:
@@ -370,7 +361,7 @@ class InstacartClient:
         Returns:
             Cart data with pricing info
         """
-        data = self._graphql_request("UserCart", {"id": cart_id})
+        data = self.graphql("UserCart", {"id": cart_id})
         return data.get("userCart", {})
 
     def get_cart_items(self, store_filter: Optional[str] = None) -> List[Dict[str, Any]]:
@@ -384,7 +375,7 @@ class InstacartClient:
             List of cart items with store, name, quantity, price
         """
         # Get carts with item names from PersonalActiveCarts
-        data = self._graphql_request("PersonalActiveCarts")
+        data = self.graphql("PersonalActiveCarts")
         user_carts = data.get("userCarts", {})
         carts = user_carts.get("carts", [])
 

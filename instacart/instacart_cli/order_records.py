@@ -70,18 +70,18 @@ def order_detail_record(
         **order,
         **receipt_breakdown(receipt, total),
         "total_cents": total,
-        "items": [_item_record(item, catalog) for item in delivery["orderItems"]],
+        "items": [_item_record(item, catalog, delivery["shop"]["retailerLocationId"]) for item in delivery["orderItems"]],
     }
 
 
-def _item_record(order_item: Dict[str, Any], catalog: Dict[str, Dict[str, Any]]) -> Dict[str, Any]:
+def _item_record(order_item: Dict[str, Any], catalog: Dict[str, Dict[str, Any]], location_id: str) -> Dict[str, Any]:
     # currentItem is what arrived: for a replacement, the substitute.
     item = order_item["currentItem"]
     ids = item["basketProduct"]["item"]
     prices = item["viewSection"]
     entry = catalog.get(ids["productId"], {})
     return {
-        "item_id": ids["legacyV3Id"],
+        "item_id": f"items_{location_id}-{ids['productId']}",  # the form carts and the catalog use
         "product_id": ids["productId"],
         "name": item["name"],
         "brand": entry.get("brandName"),

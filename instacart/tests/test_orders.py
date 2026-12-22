@@ -96,7 +96,7 @@ def test_order_detail(instacart, run):
         "total_cents": 5541,
     }
     assert items[0] == {
-        "item_id": "item_7001",
+        "item_id": "items_8801-501",
         "product_id": "501",
         "name": "Test Cereal",
         "brand": "test brand",
@@ -116,7 +116,7 @@ def test_weighed_replaced_refunded_and_unknown_items(instacart, run):
     assert (weighed["quantity"], weighed["unit_price_cents"], weighed["total_cents"]) == (1.0, 329, 767)
     assert (weighed["brand"], weighed["size"]) == (None, "per lb")
     # A replaced line reports the product that arrived, not the one that was asked for.
-    assert (replaced["name"], replaced["item_id"], replaced["status"]) == ("Test Dark Pretzels", "item_7003", "replaced")
+    assert (replaced["name"], replaced["item_id"], replaced["status"]) == ("Test Dark Pretzels", "items_8801-503", "replaced")
     assert (refunded["status"], refunded["unit_price_cents"], refunded["total_cents"]) == ("refunded", 4319, 0)
     # No longer in the store's catalog, so its brand and size are not known.
     assert (refunded["brand"], refunded["size"]) == (None, None)
