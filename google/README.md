@@ -156,6 +156,7 @@ google docs tables update <document-id> -t 0 -l "Row Label" -c 1 --content "New 
 google docs tables update <document-id> --data '[{"table":0,"row":1,"col":1,"content":"Value"}]'
 google docs tables update <document-id> --file updates.json
 # Empty cells are filled by inserting at the cell's paragraph start (no delete)
+# Empty content (--content "") clears the cell's text (delete only, no insert)
 
 # Insert empty table rows (default: 1 row below the reference row)
 google docs tables insert-rows <document-id> --table 0 --row 2              # 1 row below row 2

@@ -830,13 +830,15 @@ def tables_update(
                     }
                 })
 
-            # Insert new content
-            requests.append({
-                'insertText': {
-                    'location': {'index': pos['start']},
-                    'text': pos['content']
-                }
-            })
+            # Insert new content. Empty content only clears the cell: the API
+            # rejects an insertText request with no text.
+            if pos['content']:
+                requests.append({
+                    'insertText': {
+                        'location': {'index': pos['start']},
+                        'text': pos['content']
+                    }
+                })
 
         if not requests:
             print_success("No updates needed (content unchanged)")

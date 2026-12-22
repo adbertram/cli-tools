@@ -169,6 +169,42 @@ def test_empty_cell_left_empty_is_unchanged(monkeypatch):
     assert service.batches == []
 
 
+@pytest.mark.parametrize("target", [["--row", "0"], ["--label", "name"]])
+def test_empty_content_clears_cell_without_insert(monkeypatch, target):
+    service = _install(monkeypatch, _table(100, [["Name\n", "Old\n"]]))
+
+    result = _invoke("update", DOC_ID, "--table", "0", *target, "--col", "1", "--content", "")
+
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout)["updates"] == 1
+    assert service.batches == [{"requests": [{"deleteContentRange": {"range": {"startIndex": 109, "endIndex": 112}}}]}]
+
+
+@pytest.mark.parametrize("source", ["--data", "--file"])
+def test_batch_empty_content_clears_cells_and_skips_empty_ones(monkeypatch, tmp_path, source):
+    # Cells: "Name" 103-108, "Old" 109-113, empty 115-116.
+    service = _install(monkeypatch, _table(100, [["Name\n", "Old\n"], ["\n"]]))
+    data = json.dumps([
+        {"table": 0, "row": 0, "col": 1, "content": ""},
+        {"table": 0, "row": 1, "col": 0, "content": ""},
+        {"table": 0, "label": "Name", "col": 0, "content": "New"},
+    ])
+    if source == "--file":
+        path = tmp_path / "updates.json"
+        path.write_text(data)
+        data = str(path)
+
+    result = _invoke("update", DOC_ID, source, data)
+
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout)["updates"] == 2
+    assert service.batches == [{"requests": [
+        {"deleteContentRange": {"range": {"startIndex": 109, "endIndex": 112}}},
+        {"deleteContentRange": {"range": {"startIndex": 103, "endIndex": 107}}},
+        {"insertText": {"location": {"index": 103}, "text": "New"}},
+    ]}]
+
+
 def test_cell_without_paragraph_text_fails_instead_of_reporting_zero_updates(monkeypatch):
     table = _table(100, [["Name\n", "\n"]])
     table["table"]["tableRows"][0]["tableCells"][1]["content"] = []
