@@ -43,6 +43,11 @@ logger = logging.getLogger(__name__)
 _CDP_PROBE_TIMEOUT_SECONDS = 0.5
 _CDP_SHUTDOWN_TIMEOUT_SECONDS = 10.0
 _CDP_SHUTDOWN_POLL_SECONDS = 0.1
+# Pinned: later upstream commits rename the distribution to ``cuawright``.
+WEBWRIGHT_REQUIREMENT = (
+    "webwright @ git+https://github.com/microsoft/Webwright.git"
+    "@ff18247535f85b39fe87fb4cdfae22920ea6f86f"
+)
 
 
 class WebwrightServiceError(BrowserHarnessError):
@@ -55,8 +60,8 @@ def _load_local_browser_environment():
     except ImportError as exc:
         raise WebwrightServiceError(
             "Webwright is not installed in this CLI environment. Install it for "
-            "the tool, for example: uv add "
-            "'webwright @ git+https://github.com/microsoft/Webwright.git'."
+            "the tool: uv tool install -e <tool directory> --with "
+            f"'{WEBWRIGHT_REQUIREMENT}'"
         ) from exc
     return LocalBrowserEnvironment
 

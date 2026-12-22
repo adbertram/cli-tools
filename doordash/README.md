@@ -20,10 +20,10 @@ After installation, the `doordash` command will be available in your terminal.
 
 ### Live browser auth (optional `webwright`)
 
-DoorDash commands drive real local Chrome over CDP via the shared `WebwrightBrowserAutomation` (`local_cdp` mode), which lazy-imports [microsoft/Webwright](https://github.com/microsoft/Webwright) at browser-open time. Webwright is Git-only (not on PyPI), so it is intentionally **not** a resolved dependency — pinning it would make this CLI's environment non-portable. Install it out-of-band on any host that runs DoorDash commands:
+DoorDash commands drive real local Chrome over CDP via the shared `WebwrightBrowserAutomation` (`local_cdp` mode), which lazy-imports [microsoft/Webwright](https://github.com/microsoft/Webwright) at browser-open time. Webwright is Git-only (not on PyPI), so it is intentionally **not** a declared dependency, because a Git source would make this CLI's environment non-portable. Install it out-of-band on any host that runs DoorDash commands. The command pins a commit because later commits renamed the package to `cuawright`, so the unpinned command fails to install.
 
 ```bash
-uv tool install -e doordash --with 'webwright @ git+https://github.com/microsoft/Webwright.git'
+uv tool install -e doordash --with 'webwright @ git+https://github.com/microsoft/Webwright.git@ff18247535f85b39fe87fb4cdfae22920ea6f86f'
 ```
 
 - `auth status`, `auth test` and `orders` (`list`, `get`, the `reorder` dry run) start an invisible headless Chrome only to read cookies from the shared profile, load no DoorDash page, verify over HTTP, and close Chrome.

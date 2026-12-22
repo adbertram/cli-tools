@@ -1,7 +1,10 @@
 """DoorDash Webwright browser regressions."""
 
+from pathlib import Path
+
 from cli_tools_shared import auth as auth_module
 from cli_tools_shared.auth import WebwrightBrowserAutomation
+from cli_tools_shared.browser.webwright import WEBWRIGHT_REQUIREMENT
 
 from doordash_cli.browser import DoorDashBrowser, DoorDashPageBrowser
 
@@ -105,3 +108,9 @@ def test_login_is_verified_on_home():
     DoorDashBrowser(_Config())._on_authenticated(page)
 
     assert page.calls == [("goto", "https://www.doordash.com/home"), ("wait", 2000)]
+
+
+def test_readme_installs_pinned_webwright_requirement():
+    readme = Path(__file__).resolve().parents[1] / "README.md"
+
+    assert WEBWRIGHT_REQUIREMENT in readme.read_text()

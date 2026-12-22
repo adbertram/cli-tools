@@ -1,4 +1,5 @@
 import asyncio
+import sys
 import threading
 from types import SimpleNamespace
 
@@ -852,3 +853,15 @@ def test_webwright_service_passes_no_start_url_for_an_empty_url(tmp_path, monkey
 
     assert _FakeEnvironment.instances[0].prepared[0]["start_url"] is None
     service.browser_close()
+
+
+def test_missing_webwright_hint_names_pinned_requirement(monkeypatch):
+    from cli_tools_shared.browser import webwright as webwright_module
+
+    monkeypatch.setitem(sys.modules, "webwright", None)
+    monkeypatch.setitem(sys.modules, "webwright.environments.local_browser", None)
+
+    with pytest.raises(webwright_module.WebwrightServiceError) as raised:
+        webwright_module._load_local_browser_environment()
+
+    assert webwright_module.WEBWRIGHT_REQUIREMENT in str(raised.value)
