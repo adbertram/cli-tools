@@ -101,7 +101,7 @@ instacart orders track ORDER_ID --table
 
 What to know about the values:
 
-- `subtotal_cents`, `fees_cents`, `tax_cents` and `tip_cents` come from the order's receipt page. All four are `null` when there is no receipt or its rows do not add up to its total. Any charge or credit that is not the subtotal, tax or tip counts as a fee.
+- `subtotal_cents`, `fees_cents`, `tax_cents` and `tip_cents` come from the order's receipt page. All four are `null` when there is no receipt or its rows do not add up to the order's total. Any charge or credit that is not the subtotal, tax or tip counts as a fee.
 - `brand` and `size` come from the store's catalog as it is today, so both are `null` for a product the store no longer lists.
 - Items sold by weight have the price per pound in `unit_price_cents` and the number put in the cart in `quantity`. `total_cents` is what was charged.
 - A `replaced` item is the product that arrived. A `refunded` item has `total_cents` 0.
@@ -269,7 +269,6 @@ Session data is stored in `~/.local/share/cli-tools/instacart/authentication_pro
 - Python 3.11+
 - Dependencies (installed automatically):
   - typer
-  - python-dotenv
   - requests
 
 ## License

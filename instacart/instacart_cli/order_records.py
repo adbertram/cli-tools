@@ -68,7 +68,7 @@ def order_detail_record(
     total = order.pop("total_cents")
     return {
         **order,
-        **receipt_breakdown(receipt),
+        **receipt_breakdown(receipt, total),
         "total_cents": total,
         "items": [_item_record(item, catalog) for item in delivery["orderItems"]],
     }
@@ -122,11 +122,11 @@ class _ReceiptRows(HTMLParser):
             self.rows[-1][1 if self._field == "charge-type" else 2] += data
 
 
-def receipt_breakdown(receipt: Optional[str]) -> Dict[str, Optional[int]]:
+def receipt_breakdown(receipt: Optional[str], order_total: Optional[int]) -> Dict[str, Optional[int]]:
     """Subtotal, fees, tax and tip from the receipt page.
 
-    All four are None unless the rows add up to the receipt's own total. Any charge or
-    credit that is not the subtotal, tax or tip counts as a fee.
+    All four are None unless the rows add up to the receipt's total and that is the order's
+    total. Any charge or credit that is not the subtotal, tax or tip counts as a fee.
     """
     parts = {"subtotal_cents": 0, "fees_cents": 0, "tax_cents": 0, "tip_cents": 0}
     parser = _ReceiptRows()
@@ -136,7 +136,7 @@ def receipt_breakdown(receipt: Optional[str]) -> Dict[str, Optional[int]]:
         if section != "Order Totals" or amount is None:
             continue
         if label == "Total":
-            if amount == sum(parts.values()):
+            if amount == sum(parts.values()) == order_total:
                 return parts
             break
         if label == "Items Subtotal":

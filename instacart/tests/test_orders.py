@@ -131,9 +131,11 @@ def test_detail_asks_for_the_right_records(instacart, run):
     assert instacart.variables("Items")[0]["ids"][0] == "items_8801-501"
 
 
-def test_missing_or_unbalanced_receipt_leaves_the_breakdown_empty(instacart, run):
+def test_missing_unbalanced_or_other_receipt_leaves_the_breakdown_empty(instacart, run):
     unbalanced = recorded("receipt.html").replace("$9.90", "$9.91")
-    for receipt in (answer("not found", status=404), answer(unbalanced)):
+    # Adds up, but to a different amount than this order was charged.
+    another_order = unbalanced.replace("$55.41", "$55.42")
+    for receipt in (answer("not found", status=404), answer(unbalanced), answer(another_order)):
         queue_detail(instacart, receipt=receipt)
         code, order = run("orders", "get", "90000000000000040")
         assert code == 0
