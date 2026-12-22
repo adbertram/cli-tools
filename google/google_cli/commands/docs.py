@@ -870,6 +870,24 @@ def tables_update(
         raise typer.Exit(1)
 
 
+def _get_table_at_row(service, document_id: str, table_index: int, row: int):
+    """Return (document, table) for table TABLE, exiting unless it has row ROW."""
+    document = service.documents().get(documentId=document_id).execute()
+    tables = _find_tables_in_document(document)
+
+    if not 0 <= table_index < len(tables):
+        print_error(f"Table {table_index} not found (document has {len(tables)} tables)")
+        raise typer.Exit(1)
+
+    table_data = tables[table_index]
+    row_count = len(table_data['rows'])
+    if not 0 <= row < row_count:
+        print_error(f"Row {row} not found in table {table_index} (table has {row_count} rows)")
+        raise typer.Exit(1)
+
+    return document, table_data
+
+
 @tables_app.command("insert-rows")
 @command
 def tables_insert_rows(
@@ -899,18 +917,7 @@ def tables_insert_rows(
     client = get_client(profile=profile)
     service = client.get_docs_service()
 
-    document = service.documents().get(documentId=document_id).execute()
-    tables = _find_tables_in_document(document)
-
-    if not 0 <= table_index < len(tables):
-        print_error(f"Table {table_index} not found (document has {len(tables)} tables)")
-        raise typer.Exit(1)
-
-    table_data = tables[table_index]
-    row_count = len(table_data['rows'])
-    if not 0 <= row < row_count:
-        print_error(f"Row {row} not found in table {table_index} (table has {row_count} rows)")
-        raise typer.Exit(1)
+    document, table_data = _get_table_at_row(service, document_id, table_index, row)
 
     request = {
         'insertTableRow': {
@@ -969,19 +976,9 @@ def tables_delete_rows(
     client = get_client(profile=profile)
     service = client.get_docs_service()
 
-    document = service.documents().get(documentId=document_id).execute()
-    tables = _find_tables_in_document(document)
+    document, table_data = _get_table_at_row(service, document_id, table_index, row)
 
-    if not 0 <= table_index < len(tables):
-        print_error(f"Table {table_index} not found (document has {len(tables)} tables)")
-        raise typer.Exit(1)
-
-    table_data = tables[table_index]
     row_count = len(table_data['rows'])
-    if not 0 <= row < row_count:
-        print_error(f"Row {row} not found in table {table_index} (table has {row_count} rows)")
-        raise typer.Exit(1)
-
     end = row + count
     if end > row_count:
         print_error(f"Row {end - 1} not found in table {table_index} (table has {row_count} rows)")
