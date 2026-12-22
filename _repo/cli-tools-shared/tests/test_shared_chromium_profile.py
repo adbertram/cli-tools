@@ -5,6 +5,9 @@ from pathlib import Path
 
 import pytest
 
+from cli_tools_shared.browser.driver import BrowserHarnessService
+from cli_tools_shared.browser.playwright_service import PlaywrightBrowserService
+from cli_tools_shared.browser.webwright import WebwrightBrowserService
 from cli_tools_shared.config import (
     BaseConfig,
     default_shared_chromium_profile_dir,
@@ -264,7 +267,12 @@ def test_seed_shared_profile_refuses_running_chrome(tmp_path, isolated_data_home
         config.seed_shared_chromium_profile()
 
 
-def test_browser_clear_session_preserves_shared_data(tmp_path, isolated_data_home, monkeypatch):
+@pytest.mark.parametrize(
+    "service_class", [BrowserHarnessService, WebwrightBrowserService, PlaywrightBrowserService]
+)
+def test_browser_clear_session_preserves_shared_data(
+    service_class, tmp_path, isolated_data_home, monkeypatch
+):
     from unittest.mock import MagicMock
     from cli_tools_shared.auth import BrowserAutomation
 
@@ -276,13 +284,13 @@ def test_browser_clear_session_preserves_shared_data(tmp_path, isolated_data_hom
     (shared / "Default" / "Cookies").write_text("cookies")
 
     browser = BrowserAutomation(config)
-    service = MagicMock()
+    service = MagicMock(spec=service_class)
     browser._service = service
     browser._page = MagicMock()
 
     browser.clear_session()
 
-    service.close.assert_called_once_with()
+    service.browser_close.assert_called_once_with()
     service.data_delete.assert_not_called()
     assert (shared / "Default" / "Cookies").read_text() == "cookies"
     assert browser._service is None

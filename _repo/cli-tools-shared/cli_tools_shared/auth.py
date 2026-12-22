@@ -1994,7 +1994,7 @@ class BrowserAutomation:
         )
         if uses_shared:
             if self._service is not None:
-                self._service.close()
+                self._service.browser_close()
             if hasattr(self.config, "clear_session"):
                 self.config.clear_session()
         else:
