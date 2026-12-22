@@ -8,11 +8,14 @@ navigation, selectors, cookies, and storage.
 
 from __future__ import annotations
 
+import http.client
 import json
 import logging
 import os
 import shutil
 import time
+import urllib.error
+import urllib.request
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 from urllib.parse import parse_qsl, urlsplit, urlunsplit
@@ -36,6 +39,10 @@ from .processes import (
 
 
 logger = logging.getLogger(__name__)
+
+_CDP_PROBE_TIMEOUT_SECONDS = 0.5
+_CDP_SHUTDOWN_TIMEOUT_SECONDS = 10.0
+_CDP_SHUTDOWN_POLL_SECONDS = 0.1
 
 
 class WebwrightServiceError(BrowserHarnessError):
@@ -77,6 +84,20 @@ def _parse_window_size(window_size: str | None) -> tuple[int, int] | None:
     return width, height
 
 
+def _cdp_endpoint_answers(cdp_url: str) -> bool:
+    """Return whether a Chrome DevTools endpoint answers at ``cdp_url``."""
+    parts = urlsplit(cdp_url)
+    version_url = f"{parts.scheme.replace('ws', 'http')}://{parts.netloc}/json/version"
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    try:
+        with opener.open(version_url, timeout=_CDP_PROBE_TIMEOUT_SECONDS):
+            return True
+    except urllib.error.HTTPError:
+        return True
+    except (OSError, http.client.HTTPException):
+        return False
+
+
 class WebwrightBrowserService:
     """Synchronous browser service backed by Webwright LocalBrowserEnvironment."""
 
@@ -106,6 +127,7 @@ class WebwrightBrowserService:
         self._lifecycle_lock_file = None
         self._lifecycle_lock_profile: Optional[Path] = None
         self._started_browser = False
+        self._cdp_url: Optional[str] = None
 
     @staticmethod
     def _safe_url_for_log(url: str) -> str:
@@ -218,17 +240,53 @@ class WebwrightBrowserService:
                 f"Failed to remove stale browser lock file for {user_data_dir}: {exc}"
             ) from exc
 
-    def _terminate_started_browser(self) -> None:
-        """Quit the Chrome this service started in ``local_cdp`` mode.
+    def _request_started_browser_close(self, environment) -> Optional[bool]:
+        """Ask the Chrome this service started in ``local_cdp`` mode to exit.
 
-        Webwright leaves that Chrome running on close. Callers must still hold
-        the profile lifecycle lock.
+        Returns ``None`` when this service started no Chrome, otherwise whether
+        CDP ``Browser.close`` could be sent.
         """
         if not self._started_browser:
-            return
+            return None
         # Cleared first: a retry would run without the lock and could kill
         # another command's Chrome.
         self._started_browser = False
+        browser = getattr(environment, "_browser", None)
+        if browser is None:
+            return False
+        try:
+            session = environment._run(browser.new_browser_cdp_session())
+        except Exception as exc:  # noqa: BLE001 - the hard stop covers it.
+            logger.debug("No CDP session to close Chrome: %s", exc)
+            return False
+        try:
+            environment._run(session.send("Browser.close"))
+        except Exception as exc:  # noqa: BLE001
+            # Chrome can disconnect before acknowledging.
+            logger.debug("Browser.close was not acknowledged: %s", exc)
+        return True
+
+    def _finish_started_browser_close(self, requested: Optional[bool]) -> None:
+        """Hard-stop the started Chrome unless it exited when asked.
+
+        Webwright leaves it running on close. A clean exit never reads the
+        process table, which some command sandboxes block. Callers must still
+        hold the profile lifecycle lock.
+        """
+        if requested is None:
+            return
+        if requested:
+            # The endpoint goes quiet before Chrome has exited; Chrome removes
+            # its SingletonLock last. Reopening the profile before that would
+            # fail as already in use.
+            singleton_lock = self._resolved_user_data_dir() / "SingletonLock"
+            deadline = time.monotonic() + _CDP_SHUTDOWN_TIMEOUT_SECONDS
+            while _cdp_endpoint_answers(self._cdp_url) or singleton_lock.is_symlink():
+                if time.monotonic() >= deadline:
+                    break
+                time.sleep(_CDP_SHUTDOWN_POLL_SECONDS)
+            else:
+                return
         try:
             terminate_profile_processes(self._resolved_user_data_dir())
         except RuntimeError as exc:
@@ -311,10 +369,6 @@ class WebwrightBrowserService:
         self._acquire_profile_lifecycle_lock()
         try:
             self._cleanup_stale_profile_locks()
-            # local_cdp quits this profile's Chrome on close, so one that was
-            # already running is refused here and never killed.
-            if self.browser_mode == "local_cdp":
-                self._raise_if_profile_in_use()
 
             launch_args: list[str] = ["--restore-last-session"]
             if user_agent:
@@ -352,7 +406,10 @@ class WebwrightBrowserService:
             environment = env_cls(**kwargs)
             self._environment = environment
             if self.browser_mode == "local_cdp":
-                self._started_browser = True
+                # Webwright starts Chrome only when nothing answers here, and
+                # only a Chrome it starts is ours to close.
+                self._cdp_url = environment.config.local_cdp_url
+                self._started_browser = not _cdp_endpoint_answers(self._cdp_url)
             environment.prepare(
                 task=f"Open {url}" if url else "Open browser",
                 task_id=self.session,
@@ -361,19 +418,17 @@ class WebwrightBrowserService:
             self._opened = True
             return self._page_info()
         except Exception as exc:
-            environment = self._environment
-            self._environment = None
-            self._opened = False
             try:
-                if environment is not None:
-                    environment.close()
-            except Exception as close_exc:  # noqa: BLE001 - preserve the launch failure.
+                self._close_browser_locked()
+            except WebwrightServiceError as close_exc:
+                if self.browser_mode == "local_cdp":
+                    # The user needs to know Chrome may still be running.
+                    raise WebwrightServiceError(
+                        f"Failed to open Webwright browser: {exc}. {close_exc}"
+                    ) from exc
                 logger.debug("Failed to close Webwright after open error: %s", close_exc)
             finally:
-                try:
-                    self._terminate_started_browser()
-                finally:
-                    self._release_profile_lifecycle_lock()
+                self._release_profile_lifecycle_lock()
             if isinstance(exc, WebwrightServiceError):
                 raise
             raise WebwrightServiceError(f"Failed to open Webwright browser: {exc}") from exc
@@ -383,6 +438,7 @@ class WebwrightBrowserService:
         environment = self._environment
         self._environment = None
         self._opened = False
+        requested = self._request_started_browser_close(environment)
         try:
             if environment is not None:
                 environment.close()
@@ -391,7 +447,7 @@ class WebwrightBrowserService:
                 f"Failed to close Webwright browser: {exc}"
             ) from exc
         finally:
-            self._terminate_started_browser()
+            self._finish_started_browser_close(requested)
 
     def browser_close(self) -> Dict[str, Any]:
         try:

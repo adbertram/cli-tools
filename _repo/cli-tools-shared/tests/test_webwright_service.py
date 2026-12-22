@@ -1,5 +1,6 @@
 import asyncio
 import threading
+from types import SimpleNamespace
 
 import pytest
 
@@ -61,6 +62,23 @@ class _FakeContext:
         ]
 
 
+class _FakeCDPSession:
+    def __init__(self, events):
+        self.events = events
+
+    async def send(self, method):
+        self.events.append(method)
+        raise RuntimeError("Target closed")
+
+
+class _FakeBrowser:
+    def __init__(self, events):
+        self.events = events
+
+    async def new_browser_cdp_session(self):
+        return _FakeCDPSession(self.events)
+
+
 class _FakeEnvironment:
     instances = []
 
@@ -68,6 +86,11 @@ class _FakeEnvironment:
         self.kwargs = kwargs
         self.prepared = []
         self.closed = False
+        self.events = []
+        self.config = SimpleNamespace(
+            local_cdp_url=kwargs.get("local_cdp_url") or "http://cdp.invalid"
+        )
+        self._browser = _FakeBrowser(self.events)
         self._page = _FakePage()
         self._context = _FakeContext()
         _FakeEnvironment.instances.append(self)
@@ -82,6 +105,7 @@ class _FakeEnvironment:
         return asyncio.run(coro)
 
     def close(self):
+        self.events.append("environment.close")
         self.closed = True
 
 
@@ -413,25 +437,42 @@ def test_webwright_browser_automation_uses_webwright_service(monkeypatch):
     assert browser._get_service() is service
 
 
-def _fake_local_cdp(monkeypatch, environment=_FakeEnvironment, processes=()):
-    """Fake Webwright, the process table and the terminate helper."""
+def _fake_local_cdp(monkeypatch, environment=_FakeEnvironment, endpoint=(False, False)):
+    """Fake Webwright, the CDP endpoint probe and the terminate helper.
+
+    ``endpoint`` is what the probe answers before launch and then ever after.
+    """
     from cli_tools_shared.browser import webwright as webwright_module
 
-    terminated = []
+    before_launch, after_close = endpoint
+    seen = SimpleNamespace(terminated=[], probed=[])
+
+    def probe(url):
+        seen.probed.append(url)
+        return before_launch if len(seen.probed) == 1 else after_close
+
     monkeypatch.setattr(
         webwright_module, "_load_local_browser_environment", lambda: environment
     )
+    monkeypatch.setattr(webwright_module, "_cdp_endpoint_answers", probe)
+    monkeypatch.setattr(webwright_module, "_CDP_SHUTDOWN_TIMEOUT_SECONDS", 0.02)
+    monkeypatch.setattr(webwright_module, "_CDP_SHUTDOWN_POLL_SECONDS", 0.001)
     monkeypatch.setattr(
-        webwright_module.WebwrightBrowserService,
-        "_list_process_table",
-        lambda self: list(processes),
+        webwright_module, "terminate_profile_processes", seen.terminated.append
     )
+    return seen
+
+
+def _forbid_process_table(monkeypatch):
+    from cli_tools_shared.browser import webwright as webwright_module
+
+    def forbidden(*_args):
+        pytest.fail("the process table must not be read")
+
+    monkeypatch.setattr(webwright_module, "terminate_profile_processes", forbidden)
     monkeypatch.setattr(
-        webwright_module,
-        "terminate_profile_processes",
-        lambda profile: terminated.append(profile),
+        webwright_module.WebwrightBrowserService, "_list_process_table", forbidden
     )
-    return terminated
 
 
 @pytest.mark.parametrize(
@@ -458,17 +499,47 @@ def test_webwright_service_adds_headless_flag_only_for_headless_local_cdp(
     service.browser_close()
 
 
-def test_webwright_local_cdp_close_terminates_started_chrome_once(tmp_path, monkeypatch):
+def test_webwright_local_cdp_closes_started_chrome_without_process_table(
+    tmp_path, monkeypatch
+):
+    from cli_tools_shared.browser.webwright import WebwrightBrowserService
+
+    seen = _fake_local_cdp(monkeypatch)
+    _forbid_process_table(monkeypatch)
+    service = WebwrightBrowserService("service-default", browser_mode="local_cdp")
+    service.browser_open(persistent_profile_dir=tmp_path / "profile")
+
+    service.browser_close()
+    service.browser_close()
+
+    assert _FakeEnvironment.instances[0].events == ["Browser.close", "environment.close"]
+    assert seen.probed == ["http://cdp.invalid", "http://cdp.invalid"]
+    assert service._lifecycle_lock_file is None
+
+
+def test_webwright_local_cdp_never_closes_a_chrome_it_did_not_start(tmp_path, monkeypatch):
+    from cli_tools_shared.browser.webwright import WebwrightBrowserService
+
+    seen = _fake_local_cdp(monkeypatch, endpoint=(True, True))
+    service = WebwrightBrowserService("service-default", browser_mode="local_cdp")
+    service.browser_open(persistent_profile_dir=tmp_path / "profile")
+
+    service.browser_close()
+
+    assert _FakeEnvironment.instances[0].events == ["environment.close"]
+    assert seen.terminated == []
+
+
+def test_webwright_local_cdp_terminates_chrome_that_keeps_answering(tmp_path, monkeypatch):
     from cli_tools_shared.browser import webwright as webwright_module
     from cli_tools_shared.browser.webwright import WebwrightBrowserService
 
-    _fake_local_cdp(monkeypatch)
+    _fake_local_cdp(monkeypatch, endpoint=(False, True))
     profile_dir = tmp_path / "profile"
     service = WebwrightBrowserService("service-default", browser_mode="local_cdp")
     terminated = []
 
     def terminate(profile):
-        assert _FakeEnvironment.instances[0].closed is True
         assert service._lifecycle_lock_file is not None
         terminated.append(profile)
 
@@ -482,51 +553,37 @@ def test_webwright_local_cdp_close_terminates_started_chrome_once(tmp_path, monk
     assert service._lifecycle_lock_file is None
 
 
-def test_webwright_local_persistent_close_never_terminates(tmp_path, monkeypatch):
+def test_webwright_local_cdp_waits_for_chrome_to_release_the_profile(tmp_path, monkeypatch):
     from cli_tools_shared.browser.webwright import WebwrightBrowserService
 
-    terminated = _fake_local_cdp(monkeypatch)
-    service = WebwrightBrowserService("service-default")
+    seen = _fake_local_cdp(monkeypatch)
+    profile_dir = tmp_path / "profile"
+    service = WebwrightBrowserService("service-default", browser_mode="local_cdp")
+    service.browser_open(persistent_profile_dir=profile_dir)
+    # Chrome still holds the profile after its endpoint has gone quiet.
+    (profile_dir / "SingletonLock").symlink_to("host-1234")
+
+    service.browser_close()
+
+    assert seen.terminated == [profile_dir.resolve()]
+
+
+@pytest.mark.parametrize("browser_mode", ["local_persistent", "local_launch"])
+def test_webwright_other_modes_never_probe_or_stop_chrome(tmp_path, monkeypatch, browser_mode):
+    from cli_tools_shared.browser.webwright import WebwrightBrowserService
+
+    seen = _fake_local_cdp(monkeypatch)
+    service = WebwrightBrowserService("service-default", browser_mode=browser_mode)
     service.browser_open(persistent_profile_dir=tmp_path / "profile")
 
     service.browser_close()
 
-    assert terminated == []
+    assert _FakeEnvironment.instances[0].events == ["environment.close"]
+    assert seen.probed == []
+    assert seen.terminated == []
 
 
-def test_webwright_local_cdp_refuses_live_profile_owner_and_leaves_it_alone(
-    tmp_path, monkeypatch
-):
-    from cli_tools_shared.browser.processes import ProcessCommand
-    from cli_tools_shared.browser.webwright import (
-        WebwrightBrowserService,
-        WebwrightServiceError,
-    )
-
-    profile_dir = tmp_path / "profile"
-    terminated = _fake_local_cdp(
-        monkeypatch,
-        processes=[
-            ProcessCommand(
-                67275,
-                1,
-                "S",
-                f"/Applications/Google Chrome --user-data-dir={profile_dir.resolve()}",
-            )
-        ],
-    )
-    service = WebwrightBrowserService("service-default", browser_mode="local_cdp")
-
-    with pytest.raises(WebwrightServiceError, match="PID 67275"):
-        service.browser_open(persistent_profile_dir=profile_dir)
-    service.browser_close()
-
-    assert _FakeEnvironment.instances == []
-    assert terminated == []
-    assert service._lifecycle_lock_file is None
-
-
-def test_webwright_local_cdp_open_failure_terminates_started_chrome(tmp_path, monkeypatch):
+def test_webwright_local_cdp_open_failure_without_browser_hard_stops(tmp_path, monkeypatch):
     from cli_tools_shared.browser.webwright import (
         WebwrightBrowserService,
         WebwrightServiceError,
@@ -534,20 +591,74 @@ def test_webwright_local_cdp_open_failure_terminates_started_chrome(tmp_path, mo
 
     class _FailingEnvironment(_FakeEnvironment):
         def prepare(self, **kwargs):
+            self._browser = None
             raise RuntimeError("prepare failed")
 
-    terminated = _fake_local_cdp(monkeypatch, environment=_FailingEnvironment)
+    seen = _fake_local_cdp(monkeypatch, environment=_FailingEnvironment)
     profile_dir = tmp_path / "profile"
     service = WebwrightBrowserService("service-default", browser_mode="local_cdp")
 
     with pytest.raises(WebwrightServiceError, match="prepare failed"):
         service.browser_open(persistent_profile_dir=profile_dir)
 
-    assert terminated == [profile_dir.resolve()]
+    assert seen.terminated == [profile_dir.resolve()]
+    assert len(seen.probed) == 1
     assert service._lifecycle_lock_file is None
 
 
-def test_webwright_local_cdp_close_failure_still_terminates(tmp_path, monkeypatch):
+def test_webwright_local_cdp_open_failure_after_connect_closes_gracefully(
+    tmp_path, monkeypatch
+):
+    from cli_tools_shared.browser.webwright import (
+        WebwrightBrowserService,
+        WebwrightServiceError,
+    )
+
+    class _FailingEnvironment(_FakeEnvironment):
+        def prepare(self, **kwargs):
+            raise RuntimeError("navigation failed")
+
+    _fake_local_cdp(monkeypatch, environment=_FailingEnvironment)
+    _forbid_process_table(monkeypatch)
+    service = WebwrightBrowserService("service-default", browser_mode="local_cdp")
+
+    with pytest.raises(WebwrightServiceError, match="navigation failed"):
+        service.browser_open(persistent_profile_dir=tmp_path / "profile")
+
+    assert _FakeEnvironment.instances[0].events == ["Browser.close", "environment.close"]
+    assert service._lifecycle_lock_file is None
+
+
+def test_webwright_local_cdp_open_failure_keeps_both_errors(tmp_path, monkeypatch):
+    from cli_tools_shared.browser import webwright as webwright_module
+    from cli_tools_shared.browser.processes import ProcessTableUnavailableError
+    from cli_tools_shared.browser.webwright import (
+        WebwrightBrowserService,
+        WebwrightServiceError,
+    )
+
+    class _FailingEnvironment(_FakeEnvironment):
+        def prepare(self, **kwargs):
+            self._browser = None
+            raise RuntimeError("prepare failed")
+
+    _fake_local_cdp(monkeypatch, environment=_FailingEnvironment)
+
+    def terminate(profile):
+        raise ProcessTableUnavailableError("ps is blocked")
+
+    monkeypatch.setattr(webwright_module, "terminate_profile_processes", terminate)
+    service = WebwrightBrowserService("service-default", browser_mode="local_cdp")
+
+    with pytest.raises(WebwrightServiceError) as error:
+        service.browser_open(persistent_profile_dir=tmp_path / "profile")
+
+    assert "prepare failed" in str(error.value)
+    assert "ps is blocked" in str(error.value)
+    assert service._lifecycle_lock_file is None
+
+
+def test_webwright_local_cdp_close_failure_still_stops_chrome(tmp_path, monkeypatch):
     from cli_tools_shared.browser.webwright import (
         WebwrightBrowserService,
         WebwrightServiceError,
@@ -557,7 +668,9 @@ def test_webwright_local_cdp_close_failure_still_terminates(tmp_path, monkeypatc
         def close(self):
             raise RuntimeError("close failed")
 
-    terminated = _fake_local_cdp(monkeypatch, environment=_FailingCloseEnvironment)
+    seen = _fake_local_cdp(
+        monkeypatch, environment=_FailingCloseEnvironment, endpoint=(False, True)
+    )
     profile_dir = tmp_path / "profile"
     service = WebwrightBrowserService("service-default", browser_mode="local_cdp")
     service.browser_open(persistent_profile_dir=profile_dir)
@@ -565,27 +678,94 @@ def test_webwright_local_cdp_close_failure_still_terminates(tmp_path, monkeypatc
     with pytest.raises(WebwrightServiceError, match="close failed"):
         service.browser_close()
 
-    assert terminated == [profile_dir.resolve()]
+    assert seen.terminated == [profile_dir.resolve()]
     assert service._lifecycle_lock_file is None
 
 
 def test_webwright_local_cdp_termination_failure_surfaces(tmp_path, monkeypatch):
     from cli_tools_shared.browser import webwright as webwright_module
+    from cli_tools_shared.browser.processes import ProcessTableUnavailableError
     from cli_tools_shared.browser.webwright import (
         WebwrightBrowserService,
         WebwrightServiceError,
     )
 
-    _fake_local_cdp(monkeypatch)
+    _fake_local_cdp(monkeypatch, endpoint=(False, True))
 
     def terminate(profile):
-        raise RuntimeError("Browser process 1234 did not exit")
+        raise ProcessTableUnavailableError("ps is blocked")
 
     monkeypatch.setattr(webwright_module, "terminate_profile_processes", terminate)
     service = WebwrightBrowserService("service-default", browser_mode="local_cdp")
     service.browser_open(persistent_profile_dir=tmp_path / "profile")
 
-    with pytest.raises(WebwrightServiceError, match="1234 did not exit"):
+    with pytest.raises(WebwrightServiceError, match="ps is blocked"):
         service.browser_close()
 
+    assert service._lifecycle_lock_file is None
+
+
+@pytest.mark.parametrize(
+    "outcome, answers",
+    [
+        ("ok", True),
+        ("http_error", True),
+        ("refused", False),
+        ("timeout", False),
+    ],
+)
+def test_cdp_endpoint_probe_reads_json_version_without_proxy(monkeypatch, outcome, answers):
+    import contextlib
+    import urllib.error
+    import urllib.request
+
+    from cli_tools_shared.browser import webwright as webwright_module
+
+    opened = []
+
+    class _Opener:
+        def open(self, url, timeout):
+            opened.append((url, timeout))
+            if outcome == "http_error":
+                raise urllib.error.HTTPError(url, 404, "missing", {}, None)
+            if outcome == "refused":
+                raise urllib.error.URLError("refused")
+            if outcome == "timeout":
+                raise TimeoutError
+            return contextlib.nullcontext()
+
+    def build_opener(handler):
+        assert handler.proxies == {}
+        return _Opener()
+
+    monkeypatch.setattr(urllib.request, "build_opener", build_opener)
+
+    result = webwright_module._cdp_endpoint_answers("http://127.0.0.1:9/devtools?x=1")
+
+    assert result is answers
+    assert opened == [("http://127.0.0.1:9/json/version", 0.5)]
+
+
+def test_webwright_local_persistent_open_failure_reports_only_the_launch_error(
+    tmp_path, monkeypatch
+):
+    from cli_tools_shared.browser.webwright import (
+        WebwrightBrowserService,
+        WebwrightServiceError,
+    )
+
+    class _FailingEnvironment(_FakeEnvironment):
+        def prepare(self, **kwargs):
+            raise RuntimeError("prepare failed")
+
+        def close(self):
+            raise RuntimeError("close failed")
+
+    _fake_local_cdp(monkeypatch, environment=_FailingEnvironment)
+    service = WebwrightBrowserService("service-default")
+
+    with pytest.raises(WebwrightServiceError) as error:
+        service.browser_open(persistent_profile_dir=tmp_path / "profile")
+
+    assert str(error.value) == "Failed to open Webwright browser: prepare failed"
     assert service._lifecycle_lock_file is None
