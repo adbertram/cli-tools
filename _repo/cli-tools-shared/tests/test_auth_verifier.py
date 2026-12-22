@@ -304,6 +304,111 @@ class TestVerifyOutputFields:
         assert block["authenticated"] is False
         assert result["authenticated"] is False
 
+
+# ---------------------------------------------------------------------------
+# Config.test_browser_session(): per-CLI live check that replaces the page probe
+# ---------------------------------------------------------------------------
+
+def _make_hook_config(hook, cred_types=(CredentialType.BROWSER_SESSION,),
+                      has_saved_session=True):
+    """Mock config whose TYPE defines test_browser_session(), plus its browser."""
+    browser = MagicMock()
+    config = _make_config(
+        list(cred_types), browser=browser, has_saved_session=has_saved_session,
+    )
+    # Each MagicMock instance has its own class, so this does not leak.
+    type(config).test_browser_session = hook
+    return config, browser
+
+
+def _assert_browser_untouched(browser):
+    browser.is_authenticated.assert_not_called()
+    browser.close.assert_not_called()
+
+
+class TestBrowserSessionHook:
+
+    def test_passing_hook_authenticates_without_touching_the_browser(self):
+        hook = MagicMock(return_value={"api_test": "passed", "account": "ok"})
+        config, browser = _make_hook_config(hook)
+
+        result = AuthVerifier(config).verify()
+
+        assert result["credential_types"]["browser_session"] == {
+            "credentials_saved": True,
+            "browser_session": True,
+            "browser_available": True,
+            "api_test": "passed",
+            "account": "ok",
+            "authenticated": True,
+        }
+        assert result["authenticated"] is True
+        hook.assert_called_once_with()
+        _assert_browser_untouched(browser)
+
+    @pytest.mark.parametrize(
+        ("hook", "api_test"),
+        [
+            (MagicMock(return_value={"api_test": "failed: HTTP 403"}), "failed: HTTP 403"),
+            (MagicMock(side_effect=RuntimeError("network down")), "failed: network down"),
+            (MagicMock(return_value=None), "skipped"),
+            (MagicMock(return_value={"account": "ok"}), "skipped"),
+        ],
+        ids=["failed", "raises", "non-dict", "missing-api_test"],
+    )
+    def test_hook_that_does_not_pass_is_not_authenticated(self, hook, api_test):
+        config, browser = _make_hook_config(hook)
+
+        result = AuthVerifier(config).verify()
+        block = result["credential_types"]["browser_session"]
+
+        assert block["credentials_saved"] is True
+        assert block["browser_session"] is False
+        assert block["browser_available"] is True
+        assert block["api_test"] == api_test
+        assert block["authenticated"] is False
+        assert result["authenticated"] is False
+        _assert_browser_untouched(browser)
+
+    def test_hook_is_not_called_without_a_saved_session(self):
+        hook = MagicMock(return_value={"api_test": "passed"})
+        config, browser = _make_hook_config(hook, has_saved_session=False)
+        config.shared_chromium_profile_seed_guidance.return_value = None
+
+        block = AuthVerifier(config).verify()["credential_types"]["browser_session"]
+
+        assert block["credentials_saved"] is False
+        assert block["authenticated"] is False
+        assert "api_test" not in block
+        hook.assert_not_called()
+        _assert_browser_untouched(browser)
+
+    def test_hook_alone_is_the_live_check_even_when_api_test_is_required(self):
+        hook = MagicMock(return_value={"api_test": "passed"})
+        config, _ = _make_hook_config(hook)
+        config.BROWSER_SESSION_REQUIRES_API_TEST = True
+        handler = MagicMock(return_value={"api_test": "failed: other credential"})
+
+        result = AuthVerifier(config, api_test_handler=handler).verify()
+
+        assert result["credential_types"]["browser_session"]["authenticated"] is True
+        handler.assert_not_called()
+
+    def test_api_key_success_does_not_prove_the_browser_session(self):
+        """Dual credentials: test_connection() belongs to the API key only."""
+        hook = MagicMock(return_value={"api_test": "failed: HTTP 403"})
+        config, _ = _make_hook_config(
+            hook, cred_types=(CredentialType.API_KEY, CredentialType.BROWSER_SESSION),
+        )
+        type(config).test_connection = MagicMock(return_value={"api_test": "passed"})
+
+        blocks = AuthVerifier(config).verify()["credential_types"]
+
+        assert blocks["api_key"]["authenticated"] is True
+        assert blocks["browser_session"]["api_test"] == "failed: HTTP 403"
+        assert blocks["browser_session"]["authenticated"] is False
+        type(config).test_connection.assert_called_once_with()
+
     def test_non_browser_clis_have_no_browser_block(self):
         """Non-browser CLIs must not include a browser_session key in credential_types."""
         config = _make_config([CredentialType.API_KEY], has_creds=True)

@@ -6,10 +6,10 @@ private GraphQL endpoint at ``POST https://accounts.clickbank.com/graphql``
 that is not documented in the public REST API and is the only source for the
 marketplace search results affiliates need.
 
-Direct HTTP requests to that endpoint from a vanilla httpx client are blocked
-by ClickBank's WAF (Cloudflare).  Driving the requests from inside a real
-Chromium session that has already rendered the marketplace page sails through
-because the WAF has seen the browser fingerprint, cookies, and TLS handshake.
+A plain HTTP client with no browser User-Agent gets 403 from that endpoint;
+with one, it answers without cookies.  ``auth status`` and ``auth test`` use
+that HTTP check (``Config.test_browser_session``) and open no browser.
+``marketplace`` commands still run in the browser.
 
 This module exposes the minimum declarative hooks the shared
 ``BrowserAutomation`` base needs to manage that persistent session.  Auth
@@ -44,10 +44,7 @@ class ClickBankBrowser(BrowserAutomation):
 
     SESSION_NAME = CLICKBANK_BROWSER_SESSION
 
-    # The marketplace home page is the canonical "is the session alive" check.
-    # It is publicly accessible, requires JS hydration to render results, and
-    # is the only origin from which the private /graphql endpoint will accept
-    # POSTs without being challenged by Cloudflare.
+    # Page check for ``auth login``.  The marketplace is publicly accessible.
     AUTH_CHECK_URL = "https://accounts.clickbank.com/marketplace.htm"
 
     # ClickBank gates the master account dashboard (separate from the
@@ -74,7 +71,6 @@ class ClickBankBrowser(BrowserAutomation):
     )
 
     # ClickBank's master-account login presents a Cloudflare turnstile that
-    # blocks headless automation.  The browser MUST come up headed so the
-    # human can solve the challenge once; subsequent reads of /graphql reuse
-    # the cookies inside the same persistent profile and run headless.
+    # blocks headless automation, so login and ``marketplace`` commands run
+    # in a visible window.
     AUTOMATION_HEADED = True

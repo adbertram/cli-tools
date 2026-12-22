@@ -59,9 +59,11 @@ class AuthVerifier:
               browser_available - Browser types only. bool: can we probe?
               browser_error     - Browser types only. probe failure detail
                                   when browser_available is false.
-              api_test          - API/custom types only. "passed"|"failed: ..."|
-                                  "skipped". Extra handler fields (e.g. "email")
-                                  are merged into the same block.
+              api_test          - API/custom types, and browser types with a
+                                  live check beyond (or instead of) the page
+                                  probe. "passed"|"failed: ..."|"skipped".
+                                  Extra fields (e.g. "email") are merged into
+                                  the same block.
         """
         cred_types = self.config.CREDENTIAL_TYPES
         type_blocks = {ct.value: self._verify_single_type(ct) for ct in cred_types}
@@ -84,6 +86,10 @@ class AuthVerifier:
         disk can be revoked, expired, or rotated server-side at any time
         without our knowledge. ``auth status`` and ``auth login`` MUST
         report ground truth, not cached belief.
+
+        A browser session is verified by ``config.test_browser_session()``
+        when the config type defines it, otherwise by the live page probe
+        (plus ``_check_api()`` when ``BROWSER_SESSION_REQUIRES_API_TEST``).
         """
         if ct in self.OAUTH_TYPES:
             if not getattr(self.config, "OAUTH_TOKEN_EXPIRES", True):
@@ -151,15 +157,18 @@ class AuthVerifier:
             }
             if "browser_error" in browser_check:
                 block["browser_error"] = browser_check["browser_error"]
-            if not block["authenticated"]:
-                return block
 
-            if getattr(self.config, "BROWSER_SESSION_REQUIRES_API_TEST", False) is not True:
-                return block
-
-            api_result = self._check_api()
+            api_result = browser_check.get("api_result")
             if api_result is None:
-                return block
+                if not block["authenticated"]:
+                    return block
+
+                if getattr(self.config, "BROWSER_SESSION_REQUIRES_API_TEST", False) is not True:
+                    return block
+
+                api_result = self._check_api()
+                if api_result is None:
+                    return block
 
             api_test_val = api_result.get("api_test", "skipped")
             block["api_test"] = api_test_val
@@ -250,7 +259,12 @@ class AuthVerifier:
     def _check_browser(self) -> Optional[dict]:
         """Check browser session via a LIVE round-trip.
 
-        On-disk profile state (persistent Chromium user-data-dir under
+        A config type that defines ``test_browser_session()`` owns that
+        round-trip: it is called instead of the page probe, no browser is
+        opened or closed, and its result is returned as ``api_result``. The
+        hook returns the same shape as ``test_connection()``.
+
+        Otherwise: on-disk profile state (persistent Chromium user-data-dir under
         ``chromium-profile/Default/``) is necessary but NOT sufficient:
         cookies can be invalidated server-side at any time. The only
         accurate way to report whether the browser session is currently
@@ -260,15 +274,16 @@ class AuthVerifier:
         it performs the live check unconditionally.
 
         Returns dict with 'authenticated', 'available', and 'has_session'
-        keys, or None if no browser is configured.
+        keys (plus 'api_result' from the hook), or None if no browser is
+        configured.
 
         - ``has_session`` reflects the on-disk profile (what we have, from
           ``config.has_saved_session()``).
         - ``authenticated`` reflects the live round-trip (what works).
 
         When ``has_session`` is False there is nothing to live-check, so
-        the live probe is skipped. The browser is closed after the live
-        check so this method never leaks a running browser daemon.
+        both live checks are skipped. The browser is closed after the page
+        probe so this method never leaks a running browser daemon.
         """
         browser = self.config.get_browser()
         if browser is None:
@@ -289,6 +304,22 @@ class AuthVerifier:
             if guidance:
                 result["browser_error"] = guidance
             return result
+
+        # Looked up on the type so a MagicMock config never grows the hook.
+        if getattr(type(self.config), "test_browser_session", None) is not None:
+            try:
+                api_result = self.config.test_browser_session()
+                if not isinstance(api_result, dict):
+                    api_result = {}
+                api_result.setdefault("api_test", "skipped")
+            except Exception as exc:
+                api_result = {"api_test": f"failed: {exc}"}
+            return {
+                "authenticated": api_result["api_test"] == "passed",
+                "available": True,
+                "has_session": True,
+                "api_result": api_result,
+            }
 
         try:
             try:

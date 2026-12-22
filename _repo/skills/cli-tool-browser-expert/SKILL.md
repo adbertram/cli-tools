@@ -58,7 +58,8 @@ If browser.py has custom methods beyond `__init__`, something is wrong.
 <principle name="Config Wires Browser to AuthVerifier">
 `config.py` implements `get_browser()` returning the BrowserAutomation subclass.
 AuthVerifier automatically calls `config.get_browser().is_authenticated()` during `auth status`.
-No other wiring needed.
+No other wiring needed. The one exception: when `config.py` defines `test_browser_session()`,
+`auth status` calls it instead and opens no browser.
 </principle>
 
 <principle name="Forbidden Patterns">
@@ -166,8 +167,8 @@ The current, single source of truth is the persistent Chromium user-data-dir
 (`chromium-profile/Default/`) — there is no separate snapshot file. httpx-backed code paths fetch
 cookies live via `live_cookies()` instead of reading a cached snapshot. Session presence on disk is
 checked via `config.has_saved_session()` (see `cli_tools_shared/config.py`), and real liveness is
-always checked via `browser.is_authenticated()` (see Known Issue #2 below) — never infer either one
-from a marker file.
+always checked via `browser.is_authenticated()` (see Known Issue #2 below), or by `auth status` via
+`config.test_browser_session()` when the config defines it — never infer either one from a marker file.
 
 **Do not** re-add `_save_auth_state`, `_state_file_path`, or a two-file `has_session()` check to
 `cli_tools_shared/auth.py` — that machinery was intentionally removed, and its tests were deleted
@@ -189,7 +190,7 @@ The earlier policy (status is filesystem-only, never instantiate a browser) opti
 
 **Fix:** Apply ALL of the following in `_repo/cli-tools-shared/cli_tools_shared/`:
 
-1. **`auth_verifier.py::_check_browser`** — when `config.has_saved_session()` is True, call `browser.is_authenticated()` and use the live result as the source of truth for `authenticated` and `available`. Close the browser in a `try/finally`. When `has_saved_session()` is False there is nothing to live-check, so skip the probe. Coerce both `AuthResult` and plain bool return shapes (`bool(live)` + `getattr(live, "available", authenticated)`).
+1. **`auth_verifier.py::_check_browser`** — when `config.has_saved_session()` is True, call `browser.is_authenticated()` and use the live result as the source of truth for `authenticated` and `available`. Close the browser in a `try/finally`. When `has_saved_session()` is False there is nothing to live-check, so skip the probe. Coerce both `AuthResult` and plain bool return shapes (`bool(live)` + `getattr(live, "available", authenticated)`). The one exception: a config that defines `test_browser_session()` is live-checked by that method, with no browser.
 2. **`auth_verifier.py::_verify_single_type`** for OAuth with `OAUTH_TOKEN_EXPIRES=False` — delegate to `_check_api()` exactly like API_KEY types do. When the live test passes set `oauth_status="valid"` + `authenticated=True`; when it fails set `oauth_status="invalid"` + `api_test="failed: ..."` + `authenticated=False`; when no handler is wired set `oauth_status="saved"` + `api_test="skipped: no test handler"` + `authenticated=False` (we have credentials but no way to verify they work — do NOT claim valid).
 3. **`auth_commands.py::create_auth_app`** — resolve `effective_test_handler` ONCE at the top of the factory and pass it to BOTH `auth status` and `auth test`. The historical code only passed it to `auth test`, so `auth status` was structurally incapable of live-verifying OAuth even when a handler existed.
 4. **`auth_commands.py::_handle_browser_login`** — before claiming "Already authenticated", call `browser.is_authenticated()` after `config.has_saved_session()`. If the live check fails, print "Saved session is no longer valid — re-running browser login." and proceed to `browser.login(force=True)` — the `force=True` is REQUIRED so the inner `authenticate()` doesn't short-circuit on its own saved-session check.
