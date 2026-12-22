@@ -275,18 +275,18 @@ class WebwrightBrowserService:
         """
         if requested is None:
             return
-        if requested:
-            # The endpoint goes quiet before Chrome has exited; Chrome removes
-            # its SingletonLock last. Reopening the profile before that would
-            # fail as already in use.
-            singleton_lock = self._resolved_user_data_dir() / "SingletonLock"
-            deadline = time.monotonic() + _CDP_SHUTDOWN_TIMEOUT_SECONDS
-            while _cdp_endpoint_answers(self._cdp_url) or singleton_lock.is_symlink():
-                if time.monotonic() >= deadline:
-                    break
-                time.sleep(_CDP_SHUTDOWN_POLL_SECONDS)
-            else:
-                return
+        # The endpoint goes quiet before Chrome has exited; Chrome removes its
+        # SingletonLock last. Reopening the profile before that would fail as
+        # already in use. Neither present means no Chrome of ours is left, which
+        # is also how a launch the sandbox refused looks.
+        singleton_lock = self._resolved_user_data_dir() / "SingletonLock"
+        deadline = time.monotonic() + (_CDP_SHUTDOWN_TIMEOUT_SECONDS if requested else 0)
+        while _cdp_endpoint_answers(self._cdp_url) or singleton_lock.is_symlink():
+            if time.monotonic() >= deadline:
+                break
+            time.sleep(_CDP_SHUTDOWN_POLL_SECONDS)
+        else:
+            return
         try:
             terminate_profile_processes(self._resolved_user_data_dir())
         except RuntimeError as exc:

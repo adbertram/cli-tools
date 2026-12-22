@@ -594,7 +594,9 @@ def test_webwright_local_cdp_open_failure_without_browser_hard_stops(tmp_path, m
             self._browser = None
             raise RuntimeError("prepare failed")
 
-    seen = _fake_local_cdp(monkeypatch, environment=_FailingEnvironment)
+    seen = _fake_local_cdp(
+        monkeypatch, environment=_FailingEnvironment, endpoint=(False, True)
+    )
     profile_dir = tmp_path / "profile"
     service = WebwrightBrowserService("service-default", browser_mode="local_cdp")
 
@@ -602,7 +604,29 @@ def test_webwright_local_cdp_open_failure_without_browser_hard_stops(tmp_path, m
         service.browser_open(persistent_profile_dir=profile_dir)
 
     assert seen.terminated == [profile_dir.resolve()]
-    assert len(seen.probed) == 1
+    assert service._lifecycle_lock_file is None
+
+
+def test_webwright_local_cdp_refused_launch_never_reads_the_process_table(
+    tmp_path, monkeypatch
+):
+    from cli_tools_shared.browser.webwright import (
+        WebwrightBrowserService,
+        WebwrightServiceError,
+    )
+
+    class _FailingEnvironment(_FakeEnvironment):
+        def prepare(self, **kwargs):
+            self._browser = None
+            raise RuntimeError("Timed out waiting for local CDP endpoint")
+
+    _fake_local_cdp(monkeypatch, environment=_FailingEnvironment)
+    _forbid_process_table(monkeypatch)
+    service = WebwrightBrowserService("service-default", browser_mode="local_cdp")
+
+    with pytest.raises(WebwrightServiceError, match="Timed out waiting"):
+        service.browser_open(persistent_profile_dir=tmp_path / "profile")
+
     assert service._lifecycle_lock_file is None
 
 
@@ -642,7 +666,10 @@ def test_webwright_local_cdp_open_failure_keeps_both_errors(tmp_path, monkeypatc
             self._browser = None
             raise RuntimeError("prepare failed")
 
-    _fake_local_cdp(monkeypatch, environment=_FailingEnvironment)
+    # Chrome is still answering, so the hard stop runs and fails.
+    _fake_local_cdp(
+        monkeypatch, environment=_FailingEnvironment, endpoint=(False, True)
+    )
 
     def terminate(profile):
         raise ProcessTableUnavailableError("ps is blocked")
