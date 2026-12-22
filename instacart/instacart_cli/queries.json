@@ -1,0 +1,183 @@
+{
+  "PersonalOrderHistory": {
+    "sha256Hash": "064e7e11dc7ca1f3a4e855776d5ff6543580bf75eaede3ddba5013a9ac732a88",
+    "variables": {
+      "first": 50
+    }
+  },
+  "OrderDeliveriesConnection": {
+    "sha256Hash": "3a607c6dd2f24ed259549a32fb83378178ad88625db1a25b8377e7ab14fdfcd1",
+    "variables": {
+      "numResults": 10
+    }
+  },
+  "PostCheckoutOrderDelivery": {
+    "sha256Hash": "917b2a623586c6c10ca43dd2dfe27db9b13e50c713bdbecf50ca49f196cfa1f7",
+    "variables": {
+      "includePostCheckoutCards": true,
+      "includeShopperChat": true,
+      "includeOrderItems": true,
+      "includeOrderChanges": true,
+      "includePostCheckoutLoadingPlacement": true,
+      "orderId": ""
+    }
+  },
+  "CurrentUserFields": {
+    "sha256Hash": "d7d1050d8a8efb9a24d2fd0d9c39f58d852ab84ea709370bcbedbca790112952",
+    "variables": {}
+  },
+  "PersonalActiveCarts": {
+    "sha256Hash": "eac9d17bd45b099fbbdabca2e111acaf2a4fa486f2ce5bc4e8acbab2f31fd8c0",
+    "variables": {}
+  },
+  "CartData": {
+    "sha256Hash": "febb10bfcc2ba31eec79ad3f2bd7ef1e1a7d2d893b4f212ff438188bb5c1d359",
+    "variables": {
+      "id": ""
+    }
+  },
+  "HomepageShopCollection": {
+    "sha256Hash": "a1673521c0b83b8e73bda30552c5ae950fa24a4d31b599ec15c944d7fa3f45eb",
+    "variables": {
+      "postalCode": "",
+      "coordinates": {}
+    }
+  },
+  "UserAddresses": {
+    "sha256Hash": "22e6dfa5cb0c9e731bfb696f34f573c1c2e31b8191e96c2b14329c33400a0ddc",
+    "variables": {}
+  },
+  "CartTotals": {
+    "sha256Hash": "984e5041a796558d5c037722f5b3d35dcfc5d1c4c0d5580fa48b862502241ee0",
+    "variables": {
+      "cartId": "",
+      "shopId": "",
+      "postalCode": ""
+    }
+  },
+  "UserCartEnriched": {
+    "sha256Hash": "10f26994adc208a88841189d8ddd9f10204f75ec82c9acd0da552c298f04109e",
+    "variables": {
+      "id": "",
+      "shopId": "",
+      "postalCode": ""
+    }
+  },
+  "UserCart": {
+    "sha256Hash": "32a2c15d1cbda8f819ec107bacd83bc45add7e783d29cd0595b02254650918c1",
+    "variables": {
+      "id": ""
+    }
+  },
+  "cartItemCollection": {
+    "sha256Hash": "6ae22a1c59a391baf4d472d1418d4a2f538d163f4780ad3d6e1fba6e04ad7a8a",
+    "variables": {
+      "id": ""
+    }
+  },
+  "Items": {
+    "sha256Hash": "3301eb584bf218a369afa2a9300c81d00a2d691bacf9523adc5701d954cf62d3",
+    "variables": {
+      "ids": [],
+      "shopId": "",
+      "zoneId": "",
+      "postalCode": ""
+    }
+  },
+  "HomeListCart": {
+    "sha256Hash": "731fda58b48911184d4449601f4d7e555c418f5edd5c8ad22f0cff05e3449f0c",
+    "variables": {}
+  },
+  "CrossRetailerAvailableRetailerServices": {
+    "sha256Hash": "b86d952cc2e417327f028e8abbf3fa479eba81f3e271a7db3898c28de37cc4cd",
+    "variables": {
+      "postalCode": "",
+      "addressId": "",
+      "coordinates": {}
+    }
+  },
+  "FinishMyCartViewLayout": {
+    "sha256Hash": "10a27fc14e45bcc957edb0fb19dd330772af47057fa2a6ed3005a255cac4cd3f",
+    "variables": {
+      "retailerId": ""
+    }
+  },
+  "GetLastUserLocation": {
+    "sha256Hash": "6c76952dbbaf5fe8b79d2ae6dc96af8ccca133285868e7efb9a81ffe624e37e1",
+    "variables": {}
+  },
+  "ActiveCartId": {
+    "sha256Hash": "6803f97683d706ab6faa3c658a0d6766299dbe1ff55f78b720ca2ef77de7c5c7",
+    "variables": {
+      "addressId": "",
+      "shopId": ""
+    }
+  },
+  "SearchResultsPlacements": {
+    "sha256Hash": "4c99368ecc44b1a9578e35e56357cfbf6cdcf681f314d2dd7645bdc09db5da58",
+    "variables": {
+      "query": "",
+      "filters": [],
+      "disableReformulation": false,
+      "disableLlm": false,
+      "forceInspiration": false,
+      "includeDebugInfo": false,
+      "shopId": "",
+      "postalCode": "",
+      "zoneId": "",
+      "first": 4
+    }
+  },
+  "UpdateCartItemsMutation": {
+    "sha256Hash": "a9fbef2a0ffca4b5947b5ba05bf9768b2807774ed909118dbae5569a7fd538ed",
+    "variables": {
+      "cartItemUpdates": [],
+      "cartType": "",
+      "cartId": "",
+      "requestTimestamp": 0
+    }
+  },
+  "CartTotalsStorefront": {
+    "sha256Hash": "696f2583bc7520bd8eccf1ad10dd65836bd3aa07f031d367902dc7f10c554f3b",
+    "variables": {
+      "cartId": "",
+      "shopId": ""
+    }
+  },
+  "InitializeCheckout": {
+    "sha256Hash": "1d92bee026d907fe48b5aabdfea681cac71cafe518be497636c13d7ed966e2fe",
+    "variables": {
+      "cartId": "",
+      "shopId": "",
+      "userLocation": {},
+      "serviceType": "",
+      "clientInfo": {},
+      "checkoutCreationTrackingParams": {},
+      "surface": ""
+    }
+  },
+  "UpdateCheckout": {
+    "sha256Hash": "1e4dffc5e8cb72720f480139dd21054b6d73b32bc8a30d04f506348629693dd6",
+    "variables": {
+      "checkoutSessionId": "",
+      "checkoutUpdates": {},
+      "checkoutCreationTrackingParams": {}
+    }
+  },
+  "CheckoutDraftOrderInvoiceV2": {
+    "sha256Hash": "538818fa811932283c75c292ee7b9e441224becce560be1adec13704312f90c7",
+    "variables": {
+      "checkoutSessionId": "",
+      "checkoutCreationTrackingParams": {}
+    }
+  },
+  "FinalizeCheckout": {
+    "sha256Hash": "26f7cb83d003ed7bea80df37d982d2f28c89010f96b646b7c6bbb1c1e45ca19d",
+    "variables": {
+      "checkoutSessionId": "",
+      "paymentsClientInfo": {},
+      "checkoutCreationTrackingParams": {},
+      "riskData": {}
+    }
+  }
+}

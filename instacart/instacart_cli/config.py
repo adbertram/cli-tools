@@ -58,13 +58,6 @@ class Config(BaseConfig):
         return []
 
     @property
-    def persisted_queries(self) -> Dict[str, Dict[str, Any]]:
-        """Get persisted query hashes and default variables."""
-        if self.session and "persisted_queries" in self.session:
-            return self.session["persisted_queries"]
-        return {}
-
-    @property
     def captured_at(self) -> Optional[str]:
         """Get session capture timestamp."""
         if self.session:
@@ -111,6 +104,13 @@ class Config(BaseConfig):
                     return True
         return False
 
+    def cookie_days_left(self) -> Optional[int]:
+        """Whole days until the sign-in cookie expires."""
+        for cookie in self.cookies:
+            if cookie.get("name") == "__Host-instacart_sid" and cookie.get("expires", -1) > 0:
+                return int((cookie["expires"] - datetime.now().timestamp()) // 86400)
+        return None
+
     def save_session(self, session_data: Dict[str, Any]):
         """Save session data to session.json."""
         session_data["captured_at"] = datetime.utcnow().isoformat() + "Z"
@@ -128,9 +128,10 @@ class Config(BaseConfig):
     def test_connection(self) -> Optional[dict]:
         """Verify stored Instacart browser session state with a live API call."""
         if self.is_session_expired():
-            return {"api_test": "failed: session expired"}
+            return {"api_test": "failed: session expired", "cookie_days_left": self.cookie_days_left()}
 
-        from .client import ClientError, InstacartClient
+        from .client import InstacartClient
+        from .errors import ClientError
 
         try:
             user = InstacartClient(config=self).get_user()
@@ -138,6 +139,7 @@ class Config(BaseConfig):
                 "api_test": "passed",
                 "captured_at": self.captured_at,
                 "session_file": str(self.session_path),
+                "cookie_days_left": self.cookie_days_left(),
                 "user_id": user.get("user_id"),
             }
         except ClientError as e:
@@ -145,6 +147,7 @@ class Config(BaseConfig):
                 "api_test": f"failed: {e}",
                 "captured_at": self.captured_at,
                 "session_file": str(self.session_path),
+                "cookie_days_left": self.cookie_days_left(),
             }
 
 

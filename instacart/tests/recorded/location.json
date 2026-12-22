@@ -1,0 +1,14 @@
+{
+ "data": {
+  "lastUserLocation": {
+   "addressId": "1111",
+   "zoneId": "22",
+   "postalCode": "00000",
+   "coordinates": {
+    "latitude": 1.5,
+    "longitude": -2.5,
+    "__typename": "SharedCoordinates"
+   }
+  }
+ }
+}

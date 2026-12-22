@@ -1,0 +1,81 @@
+{
+  "data": {
+    "orderDeliveriesConnection": {
+      "nodes": [
+        {
+          "id": "90000000000000040",
+          "legacyOrderId": "90000000000000041",
+          "workflowState": "delivered",
+          "createdAt": "2026-01-20T21:33:42Z",
+          "receiptUrl": "https://www.instacart.com/orders/FAKE40/receipt?token=FAKETOKEN&full=true#see-all",
+          "viewSection": {
+            "createdAtFullString": "Jan 20, 2026, 3:33pm",
+            "deliveredAtFullString": "Jan 20, 2026, 4:25pm"
+          },
+          "retailer": {
+            "id": "901",
+            "name": "Test Market"
+          },
+          "amounts": {
+            "viewSection": {
+              "totalLine": {
+                "amountString": "$55.41"
+              }
+            }
+          },
+          "orderItems": [
+            {
+              "id": "0"
+            },
+            {
+              "id": "1"
+            },
+            {
+              "id": "2"
+            },
+            {
+              "id": "3"
+            },
+            {
+              "id": "4"
+            }
+          ]
+        },
+        {
+          "id": "90000000000000030",
+          "legacyOrderId": "90000000000000031",
+          "workflowState": "shopping",
+          "createdAt": "2025-07-04T14:00:10Z",
+          "receiptUrl": "https://www.instacart.com/orders/FAKE30/receipt?token=FAKETOKEN&full=true#see-all",
+          "viewSection": {
+            "createdAtFullString": "Jul 4, 2025, 9:00am",
+            "deliveredAtFullString": null
+          },
+          "retailer": {
+            "id": "902",
+            "name": "Sample Foods"
+          },
+          "amounts": {
+            "viewSection": {
+              "totalLine": {
+                "amountString": "$1,234.50"
+              }
+            }
+          },
+          "orderItems": [
+            {
+              "id": "0"
+            },
+            {
+              "id": "1"
+            }
+          ]
+        }
+      ],
+      "pageInfo": {
+        "endCursor": "90000000000000030",
+        "hasNextPage": true
+      }
+    }
+  }
+}

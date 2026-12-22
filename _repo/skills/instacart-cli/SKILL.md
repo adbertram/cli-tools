@@ -22,8 +22,14 @@ instacart <command-group> <action> [arguments] [options]
 | Check auth status | `instacart auth status` |
 | List cart items | `instacart cart list --table` |
 | Cart summary by store | `instacart cart summary --table` |
-| List orders | `instacart orders list --table` |
-| Get order details | `instacart orders get ORDER_ID` |
+| Find a product at a store | `instacart products search --retailer 12 "whole milk"` |
+| One store's cart with prices | `instacart cart list --retailer 12` |
+| Add to or remove from a cart | `instacart cart add --retailer 12 --item ITEM_ID --quantity 1`, `instacart cart remove --retailer 12 --item ITEM_ID` |
+| Price an order, order nothing | `instacart orders create --retailer 12 --items items.json --max-total 15000 --dry-run` |
+| List newest orders | `instacart orders list --table` |
+| Whole order history | `instacart orders list --all` |
+| Orders since a date | `instacart orders list --since 2026-01-01` |
+| Order items and charges | `instacart orders get ORDER_ID` |
 | Track delivery | `instacart orders track ORDER_ID` |
 | View account info | `instacart user me` |
 | List addresses | `instacart user addresses --table` |
@@ -37,9 +43,18 @@ This file contains complete command syntax, all arguments, all options, and usag
 
 <principle name="Command Groups">
 - **auth** -- Manage browser session authentication (login, logout, status)
-- **cart** -- View shopping cart items and summary by store
-- **orders** -- List, get, create, and track grocery delivery orders
+- **cart** -- View carts; add, remove and clear items in one store's cart
+- **orders** -- List, get, and track grocery delivery orders; price or place one (`create`)
+- **products** -- Search one store's products
 - **user** -- View account info and delivery addresses
+</principle>
+
+<principle name="Spending Money">
+`instacart orders create` without `--dry-run` places a real order and charges the saved card. Run it only when the user has approved that exact order. Exit code 4 means the order was sent and the answer was unclear: check `instacart orders list` and never run it again before that.
+</principle>
+
+<principle name="Shared Cart">
+Carts are the household's real carts. `cart clear` empties one without asking.
 </principle>
 </essential_principles>
 

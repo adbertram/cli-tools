@@ -1,0 +1,113 @@
+{
+ "data": {
+  "checkoutDraftOrderInvoiceV2": {
+   "__typename": "OrdersOrderInvoice",
+   "checkoutTotalsPresenter": {
+    "viewSection": {
+     "checkoutTotalsV2": {
+      "checkoutTotals": [
+       {
+        "amountStringFormatted": {
+         "sections": [
+          {
+           "name": null,
+           "content": "$0.99"
+          }
+         ]
+        },
+        "labelStringFormatted": {
+         "sections": [
+          {
+           "name": null,
+           "content": "Subtotal"
+          }
+         ]
+        }
+       },
+       {
+        "amountStringFormatted": {
+         "sections": [
+          {
+           "name": null,
+           "content": "$7.99"
+          }
+         ]
+        },
+        "labelStringFormatted": {
+         "sections": [
+          {
+           "name": null,
+           "content": "Delivery fee"
+          }
+         ]
+        }
+       },
+       {
+        "amountStringFormatted": {
+         "sections": [
+          {
+           "name": null,
+           "content": "$2.99"
+          }
+         ]
+        },
+        "labelStringFormatted": {
+         "sections": [
+          {
+           "name": null,
+           "content": "Service fee"
+          }
+         ]
+        }
+       },
+       {
+        "amountStringFormatted": {
+         "sections": [
+          {
+           "name": null,
+           "content": "$1.00"
+          }
+         ]
+        },
+        "labelStringFormatted": {
+         "sections": [
+          {
+           "name": null,
+           "content": "Priority fee"
+          }
+         ]
+        }
+       },
+       {
+        "amountStringFormatted": {
+         "sections": [
+          {
+           "name": "line_through",
+           "content": "$14.97"
+          },
+          {
+           "name": null,
+           "content": " "
+          },
+          {
+           "name": "brand_promotional_bold",
+           "content": " $14.97"
+          }
+         ]
+        },
+        "labelStringFormatted": {
+         "sections": [
+          {
+           "name": "default_bold",
+           "content": "Total"
+          }
+         ]
+        }
+       }
+      ]
+     }
+    }
+   }
+  }
+ }
+}

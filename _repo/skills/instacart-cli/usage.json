@@ -1,8 +1,8 @@
 {
   "tool": "instacart",
   "description": "CLI interface for Instacart API",
-  "discovered_at": "2026-06-20T19:49:10Z",
-  "total_commands": 19,
+  "discovered_at": "2026-12-22T20:38:08Z",
+  "total_commands": 24,
   "global_options": [
     {
       "name": "--version",
@@ -41,8 +41,9 @@
               "name": "--force",
               "type": "bool",
               "required": false,
-              "help": "Clear existing credentials and re-authenticate",
-              "short": "-F"
+              "help": "Clear existing ephemeral auth state and re-authenticate",
+              "short": "-F",
+              "takes_value": false
             }
           ]
         },
@@ -96,7 +97,8 @@
                   "type": "bool",
                   "required": false,
                   "help": "Skip confirmation",
-                  "short": "-F"
+                  "short": "-F",
+                  "takes_value": false
                 }
               ]
             },
@@ -117,12 +119,13 @@
                   "type": "bool",
                   "required": false,
                   "help": "Display as table",
-                  "short": "-t"
+                  "short": "-t",
+                  "takes_value": false
                 }
               ]
             },
             "list": {
-              "help": "List all profiles and show which is the default.",
+              "help": "List all profiles and show their auth types and active state.",
               "usage_instructions": "Run `instacart auth profiles list --help` for exact arguments and options.",
               "arguments": [],
               "options": [
@@ -131,7 +134,8 @@
                   "type": "bool",
                   "required": false,
                   "help": "Display as table",
-                  "short": "-t"
+                  "short": "-t",
+                  "takes_value": false
                 },
                 {
                   "name": "--limit",
@@ -142,7 +146,7 @@
                 },
                 {
                   "name": "--filter",
-                  "type": "TEXT",
+                  "type": "list[str]",
                   "required": false,
                   "help": "Filter: field:op:value (e.g., active:eq:True)",
                   "short": "-f"
@@ -172,7 +176,42 @@
                   "type": "bool",
                   "required": false,
                   "help": "Skip confirmation",
-                  "short": "-F"
+                  "short": "-F",
+                  "takes_value": false
+                }
+              ]
+            },
+            "rename": {
+              "help": "Rename a profile, re-keying its secrets to the new profile name.",
+              "arguments": [
+                {
+                  "name": "old",
+                  "type": "TEXT",
+                  "required": true,
+                  "help": "Existing profile name to rename"
+                },
+                {
+                  "name": "new",
+                  "type": "TEXT",
+                  "required": true,
+                  "help": "New profile name (must not already exist)"
+                }
+              ],
+              "options": [
+                {
+                  "name": "--keep-old",
+                  "type": "bool",
+                  "required": false,
+                  "help": "Build and activate the new profile but leave the old profile dir and old secrets intact",
+                  "takes_value": false
+                },
+                {
+                  "name": "--force",
+                  "type": "bool",
+                  "required": false,
+                  "help": "Skip confirmation",
+                  "short": "-F",
+                  "takes_value": false
                 }
               ]
             },
@@ -207,7 +246,8 @@
               "type": "bool",
               "required": false,
               "help": "Display as table",
-              "short": "-t"
+              "short": "-t",
+              "takes_value": false
             }
           ]
         },
@@ -221,14 +261,16 @@
               "type": "bool",
               "required": false,
               "help": "Display as table",
-              "short": "-t"
+              "short": "-t",
+              "takes_value": false
             },
             {
               "name": "--verbose",
               "type": "bool",
               "required": false,
               "help": "Show detailed checks",
-              "short": "-v"
+              "short": "-v",
+              "takes_value": false
             },
             {
               "name": "--profile",
@@ -251,13 +293,19 @@
           "help": "Remove all cached responses. Deletes every file in the cache directory ({storage_dir}/cache/) and reports how many files and bytes were freed.",
           "usage_instructions": "Run `instacart cache clear --help` for exact arguments and options.",
           "arguments": [],
-          "options": []
+          "options": [
+            {
+              "name": "--profile",
+              "type": "TEXT",
+              "required": false,
+              "help": "Profile name"
+            }
+          ]
         }
       }
     },
     "cart": {
       "help": "Manage shopping cart",
-      "usage_instructions": "View shopping cart contents and summary. Use --store/-s to filter by store name.",
       "arguments": [],
       "options": [
         {
@@ -268,9 +316,81 @@
         }
       ],
       "commands": {
-        "list": {
-          "help": "List all cart items.",
+        "add": {
+          "help": "Add an item to a store's cart and show the cart.",
           "examples": [
+            "instacart cart add --retailer 12 --item ITEM_ID --quantity 2"
+          ],
+          "arguments": [],
+          "options": [
+            {
+              "name": "--retailer",
+              "type": "TEXT",
+              "required": true,
+              "help": "Retailer id, as listed by 'orders list'"
+            },
+            {
+              "name": "--item",
+              "type": "TEXT",
+              "required": true,
+              "help": "Item id, as listed by 'products search'"
+            },
+            {
+              "name": "--quantity",
+              "type": "FLOAT",
+              "required": true,
+              "help": "How many to add to what is already there",
+              "short": "-q"
+            },
+            {
+              "name": "--table",
+              "type": "bool",
+              "required": false,
+              "help": "Display as table",
+              "short": "-t",
+              "takes_value": false
+            },
+            {
+              "name": "--profile",
+              "type": "TEXT",
+              "required": false,
+              "help": "Auth profile name"
+            }
+          ]
+        },
+        "clear": {
+          "help": "Take everything out of a store's cart, at once and without asking, and show the cart.",
+          "examples": [
+            "instacart cart clear --retailer 12"
+          ],
+          "arguments": [],
+          "options": [
+            {
+              "name": "--retailer",
+              "type": "TEXT",
+              "required": true,
+              "help": "Retailer id, as listed by 'orders list'"
+            },
+            {
+              "name": "--table",
+              "type": "bool",
+              "required": false,
+              "help": "Display as table",
+              "short": "-t",
+              "takes_value": false
+            },
+            {
+              "name": "--profile",
+              "type": "TEXT",
+              "required": false,
+              "help": "Auth profile name"
+            }
+          ]
+        },
+        "list": {
+          "help": "List all cart items, or one store's cart with item ids and prices.",
+          "examples": [
+            "instacart cart list --retailer 12",
             "instacart cart list",
             "instacart cart list --table",
             "instacart cart list --store ALDI"
@@ -283,7 +403,8 @@
               "type": "bool",
               "required": false,
               "help": "Display as table",
-              "short": "-t"
+              "short": "-t",
+              "takes_value": false
             },
             {
               "name": "--store",
@@ -291,6 +412,47 @@
               "required": false,
               "help": "Filter by store name",
               "short": "-s"
+            },
+            {
+              "name": "--retailer",
+              "type": "TEXT",
+              "required": false,
+              "help": "Retailer id, as listed by 'orders list': show only that store's cart"
+            },
+            {
+              "name": "--profile",
+              "type": "TEXT",
+              "required": false,
+              "help": "Auth profile name"
+            }
+          ]
+        },
+        "remove": {
+          "help": "Take an item out of a store's cart, whatever its quantity, and show the cart.",
+          "examples": [
+            "instacart cart remove --retailer 12 --item ITEM_ID"
+          ],
+          "arguments": [],
+          "options": [
+            {
+              "name": "--retailer",
+              "type": "TEXT",
+              "required": true,
+              "help": "Retailer id, as listed by 'orders list'"
+            },
+            {
+              "name": "--item",
+              "type": "TEXT",
+              "required": true,
+              "help": "Item id, as listed by 'products search'"
+            },
+            {
+              "name": "--table",
+              "type": "bool",
+              "required": false,
+              "help": "Display as table",
+              "short": "-t",
+              "takes_value": false
             },
             {
               "name": "--profile",
@@ -314,7 +476,8 @@
               "type": "bool",
               "required": false,
               "help": "Display as table",
-              "short": "-t"
+              "short": "-t",
+              "takes_value": false
             },
             {
               "name": "--profile",
@@ -340,31 +503,55 @@
       ],
       "commands": {
         "create": {
-          "help": "Create a new order.",
+          "help": "Order items for delivery, together with anything already in that store's cart. WITHOUT --dry-run THIS PLACES A REAL ORDER AND SPENDS MONEY. That last step has never been tried against Instacart. Exits 0 for a quote or a placed order, 3 when it stopped and ordered nothing, 4 when the order was sent and the answer was unclear: check 'orders list' before trying again.",
           "examples": [
-            "instacart orders create --items '[{\"productId\":\"p123\",\"quantity\":2}]'",
-            "instacart orders create --items '[{\"productId\":\"p123\",\"quantity\":1}]' --address '{\"street\":\"123 Main St\",\"city\":\"Seattle\",\"state\":\"WA\",\"zipCode\":\"98101\"}'"
+            "instacart orders create --retailer 12 --items items.json --max-total 15000 --dry-run",
+            "instacart orders create --retailer 12 --items items.json --max-total 15000 --slot SLOT_ID"
           ],
-          "usage_instructions": "Create a new order. Required: --items (JSON array of line items). Optional: --address (JSON object), --instructions (delivery instructions).",
           "arguments": [],
           "options": [
             {
-              "name": "--items",
+              "name": "--retailer",
               "type": "TEXT",
               "required": true,
-              "help": "JSON array of line items: [{\"productId\":\"123\",\"quantity\":2}]"
+              "help": "Retailer id, as listed by 'orders list'"
             },
             {
-              "name": "--address",
-              "type": "TEXT",
-              "required": false,
-              "help": "JSON delivery address: {\"street\":\"123 Main\",\"city\":\"NYC\",\"state\":\"NY\",\"zipCode\":\"10001\"}"
+              "name": "--items",
+              "type": "PATH",
+              "required": true,
+              "help": "JSON file of items to order: [{\"item_id\": \"...\", \"quantity\": 1.0, \"name\": \"...\"}]"
             },
             {
-              "name": "--instructions",
+              "name": "--max-total",
+              "type": "INTEGER",
+              "required": true,
+              "help": "[x>=0]  Stop if the whole order costs more, in cents"
+            },
+            {
+              "name": "--slot",
               "type": "TEXT",
               "required": false,
-              "help": "Delivery instructions"
+              "help": "Delivery slot id from a dry run. Required to order; a dry run defaults to the earliest"
+            },
+            {
+              "name": "--required",
+              "type": "TEXT",
+              "required": false,
+              "help": "Comma-separated item ids that must be available in full"
+            },
+            {
+              "name": "--tip-cents",
+              "type": "INTEGER",
+              "required": false,
+              "help": "[x>=0]  Tip in cents (default: the one Instacart preselects)"
+            },
+            {
+              "name": "--dry-run",
+              "type": "bool",
+              "required": false,
+              "help": "Price the order, put the cart back and order nothing",
+              "takes_value": false
             },
             {
               "name": "--profile",
@@ -375,11 +562,11 @@
           ]
         },
         "get": {
-          "help": "Get details for a specific order.",
+          "help": "Get an order with its items and what was charged.",
           "examples": [
             "instacart orders get ORDER_ID",
             "instacart orders get ORDER_ID --table",
-            "instacart orders get ORDER_ID --properties \"order_id,status,line_items\""
+            "instacart orders get ORDER_ID --properties \"id,status,items\""
           ],
           "usage_instructions": "Get full details for a single order by ORDER_ID (positional argument). Use --properties/-p to select specific fields.",
           "arguments": [
@@ -387,7 +574,7 @@
               "name": "order_id",
               "type": "TEXT",
               "required": true,
-              "help": "The order ID"
+              "help": "The order ID, as listed by 'orders list'"
             }
           ],
           "options": [
@@ -396,7 +583,8 @@
               "type": "bool",
               "required": false,
               "help": "Display summary as table",
-              "short": "-t"
+              "short": "-t",
+              "takes_value": false
             },
             {
               "name": "--properties",
@@ -414,14 +602,14 @@
           ]
         },
         "list": {
-          "help": "List orders.",
+          "help": "List orders, newest first.",
           "examples": [
             "instacart orders list",
-            "instacart orders list --table",
-            "instacart orders list --limit 10",
-            "instacart orders list --status pending",
-            "instacart orders list --filter \"status:eq:delivered\"",
-            "instacart orders list --properties \"order_id,status,total.value\""
+            "instacart orders list --all",
+            "instacart orders list --since 2026-01-01 --table",
+            "instacart orders list --status delivered",
+            "instacart orders list --filter \"retailer_name:eq:ALDI\"",
+            "instacart orders list --properties \"id,status,total_cents\""
           ],
           "usage_instructions": "List orders with optional filters. Use --status to filter by order status. Use --filter/-f for field:op:value filtering. Use --properties/-p to select fields (supports dot-notation). Default limit is 100.",
           "arguments": [],
@@ -431,35 +619,48 @@
               "type": "bool",
               "required": false,
               "help": "Display as table",
-              "short": "-t"
+              "short": "-t",
+              "takes_value": false
             },
             {
               "name": "--limit",
               "type": "INTEGER",
               "required": false,
-              "help": "Maximum number of orders to return",
-              "short": "-l",
-              "default": "100"
+              "help": "[x>=1]  Maximum number of orders to return",
+              "short": "-l"
+            },
+            {
+              "name": "--all",
+              "type": "bool",
+              "required": false,
+              "help": "Read the whole order history (without this or --since: the newest 20 at most)",
+              "takes_value": false
+            },
+            {
+              "name": "--since",
+              "type": "%Y-%m-%d",
+              "required": false,
+              "help": "Read every order placed on or after this date"
             },
             {
               "name": "--filter",
-              "type": "TEXT",
+              "type": "list[str]",
               "required": false,
-              "help": "Filter: field:op:value (e.g., name:eq:MyItem, status:contains:active)",
+              "help": "Filter: field:op:value (e.g., status:eq:delivered), applied to the orders read",
               "short": "-f"
             },
             {
               "name": "--properties",
               "type": "TEXT",
               "required": false,
-              "help": "Comma-separated fields to include (supports dot-notation)",
+              "help": "Comma-separated fields to include",
               "short": "-p"
             },
             {
               "name": "--status",
               "type": "TEXT",
               "required": false,
-              "help": "Filter by order status"
+              "help": "Filter by order status: delivered, in_progress or cancelled"
             },
             {
               "name": "--profile",
@@ -481,7 +682,7 @@
               "name": "order_id",
               "type": "TEXT",
               "required": true,
-              "help": "The order ID"
+              "help": "The order ID, as listed by 'orders list'"
             }
           ],
           "options": [
@@ -490,7 +691,74 @@
               "type": "bool",
               "required": false,
               "help": "Display as table",
-              "short": "-t"
+              "short": "-t",
+              "takes_value": false
+            },
+            {
+              "name": "--profile",
+              "type": "TEXT",
+              "required": false,
+              "help": "Auth profile name"
+            }
+          ]
+        }
+      }
+    },
+    "products": {
+      "help": "Find products at a store",
+      "arguments": [],
+      "options": [
+        {
+          "name": "--profile",
+          "type": "TEXT",
+          "required": false,
+          "help": "Auth profile name"
+        }
+      ],
+      "commands": {
+        "search": {
+          "help": "Search one store's products, best match first.",
+          "examples": [
+            "instacart products search --retailer 12 \"whole milk\"",
+            "instacart products search --retailer 12 limes --limit 5 --table"
+          ],
+          "arguments": [
+            {
+              "name": "text",
+              "type": "TEXT",
+              "required": true,
+              "help": "What to look for"
+            }
+          ],
+          "options": [
+            {
+              "name": "--retailer",
+              "type": "TEXT",
+              "required": true,
+              "help": "Retailer id, as listed by 'orders list'"
+            },
+            {
+              "name": "--limit",
+              "type": "INTEGER",
+              "required": false,
+              "help": "[x>=1]  Maximum number of products to return",
+              "short": "-l",
+              "default": "20"
+            },
+            {
+              "name": "--table",
+              "type": "bool",
+              "required": false,
+              "help": "Display as table",
+              "short": "-t",
+              "takes_value": false
+            },
+            {
+              "name": "--properties",
+              "type": "TEXT",
+              "required": false,
+              "help": "Comma-separated fields to include",
+              "short": "-p"
             },
             {
               "name": "--profile",
@@ -529,7 +797,8 @@
               "type": "bool",
               "required": false,
               "help": "Display as table",
-              "short": "-t"
+              "short": "-t",
+              "takes_value": false
             },
             {
               "name": "--profile",
@@ -553,7 +822,8 @@
               "type": "bool",
               "required": false,
               "help": "Display as table",
-              "short": "-t"
+              "short": "-t",
+              "takes_value": false
             },
             {
               "name": "--profile",

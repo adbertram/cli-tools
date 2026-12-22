@@ -1,0 +1,44 @@
+{
+ "data": {
+  "shopCollection": {
+   "shops": [
+    {
+     "id": "6601",
+     "retailer": {
+      "id": "12",
+      "name": "ALDI"
+     },
+     "retailerLocationId": "8801",
+     "serviceType": "delivery"
+    },
+    {
+     "id": "6602",
+     "retailer": {
+      "id": "12",
+      "name": "ALDI"
+     },
+     "retailerLocationId": "8801",
+     "serviceType": "pickup"
+    },
+    {
+     "id": "6603",
+     "retailer": {
+      "id": "216",
+      "name": "Schnucks"
+     },
+     "retailerLocationId": "8802",
+     "serviceType": "delivery"
+    },
+    {
+     "id": "6604",
+     "retailer": {
+      "id": "216",
+      "name": "Schnucks"
+     },
+     "retailerLocationId": "8802",
+     "serviceType": "pickup"
+    }
+   ]
+  }
+ }
+}
