@@ -233,3 +233,85 @@ def test_insert_rows_rejects_out_of_bounds_input(monkeypatch, args, message):
     assert result.stdout == ""
     assert message in result.stderr
     assert service.batches == []
+
+
+def _delete_row_request(table_start, row):
+    return {"deleteTableRow": {
+        "tableCellLocation": {"tableStartLocation": {"index": table_start}, "rowIndex": row, "columnIndex": 0},
+    }}
+
+
+_FOUR_ROWS = [["A\n"], ["B\n"], ["C\n"], ["D\n"]]
+
+
+def test_delete_rows_defaults_to_one_row(monkeypatch):
+    service = _install(monkeypatch, _table(1, [["A\n"]]), _table(100, _FOUR_ROWS))
+
+    result = _invoke("delete-rows", DOC_ID, "--table", "1", "--row", "2", "--confirm")
+
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout) == {
+        "documentId": DOC_ID,
+        "title": "Test Doc",
+        "url": f"https://docs.google.com/document/d/{DOC_ID}/edit",
+        "rowsDeleted": 1,
+    }
+    assert service.batches == [{"requests": [_delete_row_request(100, 2)]}]
+
+
+def test_delete_rows_multiple_runs_bottom_up_in_one_batch(monkeypatch):
+    service = _install(monkeypatch, _table(100, _FOUR_ROWS))
+
+    result = _invoke("delete-rows", DOC_ID, "-t", "0", "-r", "1", "-n", "3", "-y")
+
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout)["rowsDeleted"] == 3
+    assert service.batches == [{"requests": [_delete_row_request(100, row) for row in (3, 2, 1)]}]
+
+
+@pytest.mark.parametrize(
+    ("args", "message"),
+    [
+        (["--table", "1", "--row", "0"], "Table 1 not found (document has 1 tables)"),
+        (["--table", "-1", "--row", "0"], "Table -1 not found (document has 1 tables)"),
+        (["--table", "0", "--row", "4"], "Row 4 not found in table 0 (table has 4 rows)"),
+        (["--table", "0", "--row", "-1"], "Row -1 not found in table 0 (table has 4 rows)"),
+        (["--table", "0", "--row", "2", "--count", "3"], "Row 4 not found in table 0 (table has 4 rows)"),
+        (["--table", "0", "--row", "0", "--count", "4"], "Cannot delete all 4 rows of table 0"),
+        (["--table", "0", "--row", "0", "--count", "0"], "--count must be at least 1 (got 0)"),
+    ],
+)
+def test_delete_rows_rejects_invalid_range(monkeypatch, args, message):
+    service = _install(monkeypatch, _table(100, _FOUR_ROWS))
+
+    result = _invoke("delete-rows", DOC_ID, *args, "--confirm")
+
+    assert result.exit_code == 1
+    assert result.stdout == ""
+    assert message in result.stderr
+    assert service.batches == []
+
+
+@pytest.mark.parametrize("row", ["1", "2"])
+def test_delete_rows_refuses_vertically_merged_first_column(monkeypatch, row):
+    """Deleting through a merged cell would remove every row it spans."""
+    table = _table(100, _FOUR_ROWS)
+    table["table"]["tableRows"][1]["tableCells"][0]["tableCellStyle"] = {"rowSpan": 2}
+    service = _install(monkeypatch, table)
+
+    result = _invoke("delete-rows", DOC_ID, "--table", "0", "--row", row, "--confirm")
+
+    assert result.exit_code == 1
+    assert "the first-column cell at row 1 is merged across 2 rows" in result.stderr
+    assert service.batches == []
+
+
+def test_delete_rows_without_confirm_writes_nothing_when_non_interactive(monkeypatch):
+    service = _install(monkeypatch, _table(100, _FOUR_ROWS))
+
+    result = _invoke("delete-rows", DOC_ID, "--table", "0", "--row", "1")
+
+    assert result.exit_code == 1
+    assert result.stdout == ""
+    assert "--confirm" in result.stderr
+    assert service.batches == []

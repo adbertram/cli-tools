@@ -18,7 +18,7 @@ from typing import Optional, List, Dict, Any
 from pathlib import Path
 from googleapiclient.errors import HttpError
 from ..client import get_client, DRIVE_ALL_DRIVES, DRIVE_LIST_ALL_DRIVES
-from cli_tools_shared.output import command, print_json, print_table, handle_error, print_success, print_error
+from cli_tools_shared.output import command, print_json, print_table, handle_error, print_success, print_error, confirm_destructive_action
 from cli_tools_shared.filters import apply_filters as _client_side_filter_reference, apply_properties_filter
 from ..filter_translator import translate_docs_filters
 
@@ -613,7 +613,8 @@ def _find_tables_in_document(document: dict) -> List[Dict[str, Any]]:
                     'text_start': all_text_start,  # Use full content range for updates
                     'text_end': all_text_end,
                     'content': ''.join(all_text).strip(),
-                    'colspan': cell.get('tableCellStyle', {}).get('columnSpan', 1)
+                    'colspan': cell.get('tableCellStyle', {}).get('columnSpan', 1),
+                    'rowspan': cell.get('tableCellStyle', {}).get('rowSpan', 1)
                 })
 
             table_data['rows'].append(row_data)
@@ -934,4 +935,101 @@ def tables_insert_rows(
         'title': document.get('title'),
         'url': f"https://docs.google.com/document/d/{document_id}/edit",
         'rowsInserted': count
+    })
+
+
+@tables_app.command("delete-rows")
+@command
+def tables_delete_rows(
+    document_id: str = typer.Argument(..., help="Document ID"),
+    table_index: int = typer.Option(..., "--table", "-t", help="Table index (0-based)"),
+    row: int = typer.Option(..., "--row", "-r", help="First row index to delete (0-based)"),
+    count: int = typer.Option(1, "--count", "-n", help="Number of rows to delete (at least 1)"),
+    confirm: bool = typer.Option(False, "--confirm", "-y", help="Skip confirmation prompt"),
+    profile: Optional[str] = typer.Option(None, "--profile", help="Profile name"),
+):
+    """Delete rows from a table in a Google Doc.
+
+    Deletes COUNT rows of table TABLE, starting at row ROW and going down.
+    Each row is one Docs API deleteTableRow request; all run in one batchUpdate.
+    The whole table cannot be deleted, and neither can rows under a vertically
+    merged first-column cell (the API would delete every row the cell spans).
+
+    Examples:
+        # Delete row 2 of table 0
+        google docs tables delete-rows DOC_ID --table 0 --row 2 --confirm
+
+        # Delete rows 1, 2 and 3 of table 3
+        google docs tables delete-rows DOC_ID --table 3 --row 1 --count 3 --confirm
+    """
+    if count < 1:
+        print_error(f"--count must be at least 1 (got {count})")
+        raise typer.Exit(1)
+
+    client = get_client(profile=profile)
+    service = client.get_docs_service()
+
+    document = service.documents().get(documentId=document_id).execute()
+    tables = _find_tables_in_document(document)
+
+    if not 0 <= table_index < len(tables):
+        print_error(f"Table {table_index} not found (document has {len(tables)} tables)")
+        raise typer.Exit(1)
+
+    table_data = tables[table_index]
+    row_count = len(table_data['rows'])
+    if not 0 <= row < row_count:
+        print_error(f"Row {row} not found in table {table_index} (table has {row_count} rows)")
+        raise typer.Exit(1)
+
+    end = row + count
+    if end > row_count:
+        print_error(f"Row {end - 1} not found in table {table_index} (table has {row_count} rows)")
+        raise typer.Exit(1)
+
+    if count == row_count:
+        print_error(f"Cannot delete all {row_count} rows of table {table_index}")
+        raise typer.Exit(1)
+
+    for merged_row, cells in enumerate(table_data['rows'][:end]):
+        span = cells[0]['rowspan']
+        if span > 1 and merged_row + span > row:
+            print_error(
+                f"Cannot delete rows from table {table_index}: the first-column cell at row "
+                f"{merged_row} is merged across {span} rows"
+            )
+            raise typer.Exit(1)
+
+    confirm_destructive_action(
+        f"Are you sure you want to delete {count} row(s) from table {table_index}?",
+        assume_yes=confirm,
+        action_description=f"delete {count} row(s) from table {table_index}",
+        skip_flag_hint="--confirm",
+    )
+
+    # Bottom row first, so each request's rowIndex still names an original row.
+    requests = [
+        {
+            'deleteTableRow': {
+                'tableCellLocation': {
+                    'tableStartLocation': {'index': table_data['start_index']},
+                    'rowIndex': row_index,
+                    'columnIndex': 0,
+                },
+            }
+        }
+        for row_index in reversed(range(row, end))
+    ]
+
+    service.documents().batchUpdate(
+        documentId=document_id,
+        body={'requests': requests}
+    ).execute()
+
+    print_success(f"Deleted {count} row(s) starting at row {row} of table {table_index}")
+    print_json({
+        'documentId': document_id,
+        'title': document.get('title'),
+        'url': f"https://docs.google.com/document/d/{document_id}/edit",
+        'rowsDeleted': count
     })

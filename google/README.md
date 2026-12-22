@@ -160,6 +160,12 @@ google docs tables update <document-id> --file updates.json
 # Insert empty table rows (default: 1 row below the reference row)
 google docs tables insert-rows <document-id> --table 0 --row 2              # 1 row below row 2
 google docs tables insert-rows <document-id> -t 3 -r 1 --count 3 --above    # 3 rows above row 1
+
+# Delete table rows (default: 1 row), starting at --row and going down
+# Prompts first; --confirm/-y skips the prompt (required when non-interactive).
+# Refuses to delete every row, or rows under a vertically merged first-column cell.
+google docs tables delete-rows <document-id> --table 0 --row 2 --confirm              # row 2 only
+google docs tables delete-rows <document-id> -t 3 -r 1 --count 3 --confirm            # rows 1-3
 ```
 
 ### Google Drive

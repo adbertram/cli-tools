@@ -1,8 +1,8 @@
 {
   "tool": "google",
   "description": "CLI interface for Google Workspace APIs",
-  "discovered_at": "2026-12-19T15:08:20Z",
-  "total_commands": 117,
+  "discovered_at": "2026-12-22T20:22:19Z",
+  "total_commands": 118,
   "global_options": [
     {
       "name": "--version",
@@ -1786,6 +1786,59 @@
           "arguments": [],
           "options": [],
           "commands": {
+            "delete-rows": {
+              "help": "Delete rows from a table in a Google Doc. Deletes COUNT rows of table TABLE, starting at row ROW and going down. Each row is one Docs API deleteTableRow request; all run in one batchUpdate. The whole table cannot be deleted, and neither can rows under a vertically merged first-column cell (the API would delete every row the cell spans).",
+              "examples": [
+                "google docs tables delete-rows DOC_ID --table 0 --row 2 --confirm",
+                "google docs tables delete-rows DOC_ID --table 3 --row 1 --count 3 --confirm"
+              ],
+              "arguments": [
+                {
+                  "name": "document_id",
+                  "type": "TEXT",
+                  "required": true,
+                  "help": "Document ID"
+                }
+              ],
+              "options": [
+                {
+                  "name": "--table",
+                  "type": "INTEGER",
+                  "required": true,
+                  "help": "Table index (0-based)",
+                  "short": "-t"
+                },
+                {
+                  "name": "--row",
+                  "type": "INTEGER",
+                  "required": true,
+                  "help": "First row index to delete (0-based)",
+                  "short": "-r"
+                },
+                {
+                  "name": "--count",
+                  "type": "INTEGER",
+                  "required": false,
+                  "help": "Number of rows to delete (at least 1)",
+                  "short": "-n",
+                  "default": "1"
+                },
+                {
+                  "name": "--confirm",
+                  "type": "bool",
+                  "required": false,
+                  "help": "Skip confirmation prompt",
+                  "short": "-y",
+                  "takes_value": false
+                },
+                {
+                  "name": "--profile",
+                  "type": "TEXT",
+                  "required": false,
+                  "help": "Profile name"
+                }
+              ]
+            },
             "insert-rows": {
               "help": "Insert empty rows into a table in a Google Doc. Inserts COUNT rows below (or with --above, above) row ROW of table TABLE. Each row is one Docs API insertTableRow request; all run in one batchUpdate.",
               "examples": [
