@@ -110,9 +110,8 @@ class Checkout:
             raise Rejected("checkout_blocked", "Instacart asks for its purchase terms to be accepted at checkout.")
 
     def _read(self, operation: str, variables: Dict[str, Any]) -> Dict[str, Any]:
-        data = self._client.graphql(
-            operation, {**variables, "checkoutCreationTrackingParams": self._tracking}, retry=False
-        )
+        # Safe to repeat: these open a session or set the slot and tip to a given value. Nothing is ordered.
+        data = self._client.graphql(operation, {**variables, "checkoutCreationTrackingParams": self._tracking})
         session = next(iter(data.values()))
         if "checkoutResourceCollection" not in session:
             raise Rejected("checkout_blocked", f"Instacart refused to continue checkout: {refusal(session)}")

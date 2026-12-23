@@ -9,7 +9,8 @@ ORDER_STATUS = {"delivered": "delivered", "canceled": "cancelled"}
 ITEM_STATUS = {"found": "ok", "replaced": "replaced", "toRefund": "refunded"}
 
 LOCAL_TIME = "%b %d, %Y, %I:%M%p"  # "Dec 20, 2026, 3:33pm"
-MONEY = re.compile(r"(-?)\$([\d,]+\.\d\d)")
+# Cents may be left off ("$0", "$1,200"), but "$1.5" is not read as a dollar.
+MONEY = re.compile(r"(-?)\$(\d[\d,]*(?:\.\d\d|(?!\.?\d)))")
 
 
 def cents(text: Optional[str]) -> Optional[int]:

@@ -86,6 +86,17 @@ def test_quote(store, instacart, create):
     assert store.cart == {}
 
 
+def test_free_delivery_shown_as_zero_dollars(store, create):
+    offered = store.session["checkoutResourceCollection"]["resources"][0]["pricedServiceOptions"]
+    for layer in offered["presentableFormat"]["layeredOptions"]:
+        option = layer["layeredOption"]
+        lines = [line for day in option.get("dateGroups") or [] for line in day["serviceOptionLines"]]
+        for slot in [*([option["serviceOption"]] if option.get("serviceOption") else []), *lines]:
+            slot["viewSection"]["priceFormattedAttributesString"] = {"sections": [{"text": "$0"}]}
+    _, quote = create("--dry-run")
+    assert [slot["fee_cents"] for slot in quote["slots"]] == [0, 0, 0, 0, 0]
+
+
 def test_a_dry_run_checkout_refuses_to_place_the_order(store, instacart):
     checkout = Checkout(get_client(), Storefront(get_client(), "12"), dry_run=True)
     with pytest.raises(RuntimeError):
@@ -414,6 +425,7 @@ def test_placed(stocked, instacart, create):
         requests.exceptions.ReadTimeout("no answer"),
         requests.exceptions.ConnectionError("dropped"),
         answer("oops", status=502),
+        answer("unavailable", status=503),
         answer("not json", content_type="application/json"),
         answer("blocked", status=403),
         answer({"errors": [{"message": "boom"}]}),
@@ -461,8 +473,21 @@ def test_plain_refusal(stocked, instacart, create, typename):
 # ==================== Failures on the way ====================
 
 
+@pytest.mark.parametrize(
+    "operation", ["CartData", "InitializeCheckout", "UpdateCheckout", "CheckoutDraftOrderInvoiceV2"]
+)
+def test_one_503_before_the_order_is_retried(store, instacart, create, operation):
+    instacart.queue(operation, answer("unavailable", status=503))
+    code, quote = create("--dry-run", "--slot", LATER)
+    assert (code, quote["outcome"], quote["slot_id"]) == (0, "quote", LATER)
+    first, again = instacart.variables(operation)[:2]
+    assert first == again
+    assert order_requests(instacart) == 0
+    assert store.cart == {}
+
+
 def test_failure_after_filling_the_cart_puts_it_back(stocked, instacart, create, mode):
-    instacart.queue("InitializeCheckout", answer("oops", status=500))
+    instacart.queue("InitializeCheckout", *[answer("oops", status=500)] * 4)
     code, value = create(*mode)
     assert (code, value["error"]["code"]) == (1, "network")
     assert stocked.cart == {LIMES: 2.0}
