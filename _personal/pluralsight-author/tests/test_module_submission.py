@@ -668,6 +668,10 @@ def test_plan_takes_no_screenshot(submitted, tmp_path):
 def test_demo_files_upload_uses_demo_type_and_leaves_the_deck(submitted, tmp_path, replaced):
     transport, manifest = submitted
     archive = tmp_path / 'm1-demo-files.zip'; archive.write_bytes(b'zip')
+    with pytest.raises(ClientError, match='during review'):
+        transport.upload_demo_files('Course', 1, archive)
+    assert not transport.calls
+    transport.state['module']['status'] = 'updates_required'
     assets = transport.state['assets']
     deck = dict(assets[0])
     if replaced:
@@ -693,5 +697,6 @@ def test_demo_files_upload_uses_demo_type_and_leaves_the_deck(submitted, tmp_pat
     if not replaced:
         assets.append({'id': 'z1', 'type': 'demo', 'status': 'done', 'fileName': archive.name})
     calls.clear()
+    transport.state['module']['status'] = 'submitted'
     assert transport.submit(manifest)['deck']['id'] == 'd1'
     assert not calls

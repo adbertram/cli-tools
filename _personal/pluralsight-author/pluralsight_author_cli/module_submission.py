@@ -270,6 +270,8 @@ class ModuleSubmission:
         path = Path(path)
         course_id = self.resolve_course(course_title)
         module = self.inspect(course_id, module_order)
+        if module['module']['status'] in ('submitted', 'updates_submitted'):
+            raise ClientError('Submitted module cannot take demo files during review.')
         demos = [a for a in module['assets'] if a['type'] == 'demo' or a['fileName'] == path.name]
         if len(demos) > 1:
             raise ClientError('Pluralsight module has multiple demo file assets; resolve before upload.')
