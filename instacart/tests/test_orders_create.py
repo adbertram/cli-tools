@@ -1,10 +1,14 @@
 """``orders create``: quotes, stop rules, the single order request, and leaving the cart as it was."""
 import json
+import signal
+import threading
+import time
 
 import pytest
 import requests
 
 from conftest import answer
+from instacart_cli import ordering
 from instacart_cli.checkout import Checkout
 from instacart_cli.client import get_client
 from instacart_cli.storefront import Storefront
@@ -528,15 +532,17 @@ def test_a_second_interrupt_names_what_is_left_in_the_cart(stocked, instacart, c
     cart = answer({"data": {"userCart": stocked._cart()}})
     instacart.queue("CartData", cart, KeyboardInterrupt(), KeyboardInterrupt())
     code, value = create("--dry-run")
-    assert (code, value["error"]["code"]) == (1, "internal")
+    assert (code, value["error"]["code"]) == (1, "cart_not_restored")
     assert f"wanted {CILANTRO}" in value["error"]["message"]
+    assert value["error"]["left_in_cart"] == [{"item_id": CILANTRO, "quantity": 1.0}]
 
 
 def test_nothing_more_is_sent_after_a_block(stocked, instacart, create, mode):
     instacart.queue("InitializeCheckout", answer("blocked", status=403))
     code, value = create(*mode)
-    assert (code, value["error"]["code"]) == (1, "bot_blocked")
-    assert f"wanted {CILANTRO}" in value["error"]["message"]
+    assert (code, value["error"]["code"]) == (1, "cart_not_restored")
+    assert "blocked" in value["error"]["message"] and f"wanted {CILANTRO}" in value["error"]["message"]
+    assert value["error"]["left_in_cart"] == [{"item_id": CILANTRO, "quantity": 1.0}]
     assert instacart.sent[-1]["operation"] == "InitializeCheckout"
 
 
@@ -547,8 +553,9 @@ def test_a_cart_that_could_not_be_put_back_is_an_error(store, instacart, create)
     )
     instacart.live["UpdateCartItemsMutation"] = ignore_removal
     code, value = create("--dry-run")
-    assert (code, value["error"]["code"]) == (1, "api_error")
+    assert (code, value["error"]["code"]) == (1, "cart_not_restored")
     assert f"wanted {CILANTRO}" in value["error"]["message"]
+    assert value["error"]["left_in_cart"] == [{"item_id": CILANTRO, "quantity": 1.0}]
 
 
 @pytest.mark.parametrize(
@@ -558,9 +565,185 @@ def test_an_unreadable_cart_while_putting_it_back_names_what_is_left(store, inst
     empty = answer({"data": {"userCart": {"cartItemCollection": {"cartItems": []}}}})
     instacart.queue("CartData", empty, reply)  # read once before the run, once to put it back
     code, value = create("--dry-run")
-    assert (code, value["error"]["code"]) == (1, "api_error")
+    assert (code, value["error"]["code"]) == (1, "cart_not_restored")
     assert f"wanted {CILANTRO}" in value["error"]["message"]
+    assert value["error"]["left_in_cart"] == [{"item_id": CILANTRO, "quantity": 1.0}]
     assert store.cart == {CILANTRO: 1.0}
+
+
+# ==================== A cart that could not be put back ====================
+
+
+def not_restored(value, left):
+    code, output = value
+    assert set(output) == {"error"} and set(output["error"]) == {"code", "message", "left_in_cart"}
+    assert (code, output["error"]["code"]) == (1, "cart_not_restored")
+    assert output["error"]["left_in_cart"] == left
+    return output["error"]["message"]
+
+
+def one_cart_read_then_no_network(store, instacart):
+    """The read before the run works; every try at putting the cart back fails."""
+    before = answer({"data": {"userCart": store._cart()}})
+    instacart.queue("CartData", before, *[requests.exceptions.ConnectionError("down")] * 4)
+
+
+def test_restore_failing_on_the_network_after_a_failed_dry_run(stocked, instacart, create):
+    stocked.cart[CILANTRO] = 1.0
+    one_cart_read_then_no_network(stocked, instacart)
+    instacart.queue("InitializeCheckout", *[answer("oops", status=500)] * 4)
+    # Only what this run added on top of the one already there.
+    message = not_restored(create("--dry-run", items=[(CILANTRO, 3)]), [{"item_id": CILANTRO, "quantity": 2.0}])
+    assert "ConnectionError" in message and f"wanted {CILANTRO}" in message
+
+
+def test_restore_failing_after_an_interrupt(stocked, instacart, create, mode):
+    one_cart_read_then_no_network(stocked, instacart)
+    interrupt_once(instacart, "InitializeCheckout")
+    not_restored(create(*mode), [{"item_id": CILANTRO, "quantity": 1.0}])
+    assert order_requests(instacart) == 0
+
+
+def test_a_substitute_left_in_the_cart_is_listed(stocked, instacart, create):
+    swap_cilantro_for_oranges(instacart)
+    one_cart_read_then_no_network(stocked, instacart)
+    not_restored(create("--dry-run"), [{"item_id": ORANGES, "quantity": 1.0}])
+
+
+def test_left_in_cart_uses_the_item_id_that_was_asked_for(stocked, instacart, create):
+    old = "items_7777-3177720"
+    one_cart_read_then_no_network(stocked, instacart)
+    not_restored(create("--dry-run", items=[(old, 2)]), [{"item_id": old, "quantity": 2.0}])
+
+
+# ==================== SIGINT ====================
+
+
+def interrupt_once(instacart, operation):
+    """A real SIGINT after Instacart has acted on the request and before the answer is read."""
+    real = instacart.live[operation]
+
+    def reply(variables):
+        instacart.live[operation] = real
+        acted = real(variables)
+        signal.raise_signal(signal.SIGINT)
+        return acted
+
+    instacart.live[operation] = reply
+
+
+@pytest.mark.parametrize("started_ignored", [False, True], ids=["default", "started-ignored"])
+@pytest.mark.parametrize("operation", ["UpdateCartItemsMutation", "InitializeCheckout", "CheckoutDraftOrderInvoiceV2"])
+def test_sigint_before_the_order_puts_the_cart_back(stocked, instacart, create, mode, operation, started_ignored):
+    if started_ignored:
+        signal.signal(signal.SIGINT, signal.SIG_IGN)
+    interrupt_once(instacart, operation)
+    interrupted(stocked, instacart, create(*mode), {LIMES: 2.0})
+
+
+def test_sigint_while_the_order_is_being_sent_leaves_the_cart_alone(stocked, instacart, create):
+    instacart.live["FinalizeCheckout"] = lambda variables: finalize("CheckoutFinalizeCheckoutSuccessResponse", **PLACED)
+    interrupt_once(instacart, "FinalizeCheckout")
+    code, result = create("--slot", EARLIEST)
+    assert (code, result["outcome"], result["order_id"]) == (4, "unknown", None)
+    assert result["submitted_at"] and "KeyboardInterrupt" in result["reason_detail"]
+    assert instacart.sent[-1]["operation"] == "FinalizeCheckout"
+    assert stocked.cart == {LIMES: 2.0, CILANTRO: 1.0}
+
+
+class InterruptedAgain(Exception):
+    """A second SIGINT arriving while the first failure is being written down."""
+
+    def __repr__(self):
+        raise KeyboardInterrupt
+
+
+def test_a_second_sigint_right_after_the_order_was_sent_leaves_the_cart_alone(stocked, instacart, create):
+    instacart.queue("FinalizeCheckout", InterruptedAgain())
+    code, result = create("--slot", EARLIEST)
+    assert (code, result["outcome"]) == (4, "unknown")
+    assert result["submitted_at"]
+    assert instacart.sent[-1]["operation"] == "FinalizeCheckout"
+    assert stocked.cart == {LIMES: 2.0, CILANTRO: 1.0}
+
+
+@pytest.mark.parametrize(
+    "reply, code, outcome",
+    [
+        (finalize("CheckoutFinalizeCheckoutSuccessResponse", **PLACED), 0, "placed"),
+        (requests.exceptions.ReadTimeout("no answer"), 4, "unknown"),
+        (finalize("CheckoutCheckoutErrorsFinalizeCheckoutError"), 3, "rejected"),
+    ],
+    ids=["placed", "unknown", "refused"],
+)
+def test_sigint_after_the_answer_does_not_cut_off_the_report(
+    stocked, instacart, create, monkeypatch, reply, code, outcome
+):
+    from instacart_cli.commands import orders
+
+    def print_after_a_sigint(value, real=orders.print_json):
+        signal.raise_signal(signal.SIGINT)
+        real(value)
+
+    monkeypatch.setattr(orders, "print_json", print_after_a_sigint)
+    instacart.queue("FinalizeCheckout", reply)
+    got, result = create("--slot", EARLIEST)
+    assert (got, result["outcome"]) == (code, outcome)
+    assert result["submitted_at"]
+
+
+def test_sigint_while_a_refused_order_is_cleaned_up(stocked, instacart, create):
+    def refuse(variables):
+        interrupt_once(instacart, "CartData")  # the next cart read is the one that puts it back
+        return finalize("CheckoutCheckoutErrorsFinalizeCheckoutError")
+
+    instacart.live["FinalizeCheckout"] = refuse
+    code, result = create("--slot", EARLIEST)
+    assert (code, result["outcome"]) == (3, "rejected")
+    assert result["submitted_at"]
+    assert stocked.cart == {LIMES: 2.0}
+
+
+# ==================== The time limit on putting the cart back ====================
+
+
+def hang(variables):
+    threading.Event().wait(5)
+    raise AssertionError("the time limit did not cut the request off")
+
+
+def test_the_time_limit_fits_inside_the_runner_kill():
+    assert ordering.RESTORE_SECONDS <= 45
+
+
+@pytest.mark.parametrize("operation", ["CartData", "UpdateCartItemsMutation"])
+def test_putting_the_cart_back_after_sigint_is_cut_off(stocked, instacart, create, monkeypatch, operation):
+    monkeypatch.setattr(ordering, "RESTORE_SECONDS", 0.2)
+
+    def interrupt(variables):
+        instacart.live[operation] = hang  # from here on, the request that puts the cart back
+        signal.raise_signal(signal.SIGINT)
+
+    instacart.live["InitializeCheckout"] = interrupt
+    started = time.monotonic()
+    message = not_restored(create("--dry-run"), [{"item_id": CILANTRO, "quantity": 1.0}])
+    assert time.monotonic() - started < 2
+    assert "took more than" in message
+
+
+def test_a_sigint_during_the_restore_does_not_start_the_time_limit_again(stocked, instacart, create, monkeypatch):
+    monkeypatch.setattr(ordering, "RESTORE_SECONDS", 1.0)
+
+    def slow_then_interrupted(variables):
+        instacart.live["CartData"] = hang
+        threading.Event().wait(0.8)
+        signal.raise_signal(signal.SIGINT)
+
+    instacart.queue("CartData", answer({"data": {"userCart": stocked._cart()}}))
+    instacart.live["CartData"] = slow_then_interrupted
+    started = time.monotonic()
+    not_restored(create("--dry-run"), [{"item_id": CILANTRO, "quantity": 1.0}])
+    assert time.monotonic() - started < 1.5
 
 
 @pytest.mark.parametrize(

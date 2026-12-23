@@ -1,4 +1,7 @@
-"""Failures, printed as {"error": {"code", "message"}} on standard output with a non-zero exit."""
+"""Failures, printed as {"error": {"code", "message"}} on standard output with a non-zero exit.
+
+``cart_not_restored`` also carries "left_in_cart".
+"""
 import functools
 
 import typer
@@ -10,11 +13,12 @@ from cli_tools_shared.output import handle_error, print_json
 
 
 class ClientError(Exception):
-    """A request to Instacart failed. ``code`` tells callers why."""
+    """A request to Instacart failed. ``code`` tells callers why; ``extra`` is printed beside it."""
 
-    def __init__(self, code: str, message: str):
+    def __init__(self, code: str, message: str, **extra):
         super().__init__(message)
         self.code = code
+        self.extra = extra
 
 
 class SessionExpired(ClientError, CredentialError):
@@ -24,8 +28,8 @@ class SessionExpired(ClientError, CredentialError):
         super().__init__("session_expired", message)
 
 
-def _print_failure(code: str, message: str) -> None:
-    print_json({"error": {"code": code, "message": message}})
+def _print_failure(code: str, message: str, **extra) -> None:
+    print_json({"error": {"code": code, "message": message, **extra}})
 
 
 def json_errors(fn):
@@ -42,7 +46,8 @@ def json_errors(fn):
             raise typer.Exit(130)
         except Exception as error:
             is_filter = isinstance(error, FilterValidationError)
-            _print_failure("bad_arguments" if is_filter else getattr(error, "code", "internal"), str(error))
+            code = "bad_arguments" if is_filter else getattr(error, "code", "internal")
+            _print_failure(code, str(error), **getattr(error, "extra", {}))
             raise typer.Exit(handle_error(error))
 
     return wrapper

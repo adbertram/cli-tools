@@ -193,8 +193,9 @@ What a run does:
 - `total_cents` is the total on the checkout page. Instacart holds a larger amount on the card until the order is final, and can add a bag fee after delivery.
 - `subtotal_cents`, `fees_cents`, `tax_cents` and `tip_cents` are `null`, and `fees` is empty, when the checkout page's lines do not add up to its total or it shows another tip than the one checkout accepted. A dry run still gives the quote; a real run stops with `checkout_blocked`.
 - `fee_cents` on a slot is the full price shown for that slot. For the fastest one it covers both the delivery fee and the priority fee.
-- Ctrl+C before the order is sent puts the cart back and exits 130. After it is sent, the outcome is `unknown`.
-- If something fails after items were added, the CLI puts the cart back and reports the error. If that fails too, the message names the items that may still be in the cart. After `bot_blocked` it sends nothing more, so the message names them as well.
+- Ctrl+C (SIGINT) before the order is sent puts the cart back, prints an `internal` error and exits 130. While it is being sent, the cart is left alone and the outcome is `unknown` with `submitted_at` set. Once Instacart has answered, or the answer is lost, SIGINT is ignored so the result is always printed.
+- If something fails after items were added, the CLI puts the cart back and reports the error. If the cart cannot be put back, whatever the reason, the error is `cart_not_restored`. After `bot_blocked` it sends nothing more, so that is `cart_not_restored` too.
+- Putting the cart back has 45 seconds in all, retries included.
 
 ### User Account
 
@@ -285,10 +286,19 @@ A failed or interrupted `cart`, `orders`, `products` or `user` command, or a mis
 | `session_expired` | Not signed in, or Instacart no longer accepts the session |
 | `bot_blocked` | Instacart refused or challenged the request. The CLI stops at once and does not retry |
 | `network` | No answer, or server errors, after retrying |
+| `cart_not_restored` | `orders create` changed the cart and could not put it back. See below |
 | `bad_arguments` | The command line is wrong |
 | `not_found` | No such order, store or item |
 | `api_error` | Instacart reported any other problem |
 | `internal` | The CLI itself failed, or was interrupted |
+
+`cart_not_restored` exits 1, also after Ctrl+C. It adds `left_in_cart`, what may still be in the cart on top of what was there, as far as the CLI knows:
+
+```json
+{"error": {"code": "cart_not_restored", "message": "... The cart may still hold this run's changes to: Limes", "left_in_cart": [{"item_id": "items_8801-17498856", "quantity": 2.0}]}}
+```
+
+`item_id` is the one in the items file, or Instacart's own for a substitute it put in. `quantity` is in the cart's unit (a count, or pounds for an item sold by weight). The list is empty when the run added nothing on top.
 
 ## Exit Codes
 

@@ -1,6 +1,7 @@
 """Run the real commands against recorded Instacart answers. No test touches the network."""
 import copy
 import json
+import signal
 from pathlib import Path
 
 import pytest
@@ -13,6 +14,14 @@ from instacart_cli.main import app
 
 RECORDED = Path(__file__).parent / "recorded"
 FUTURE = 4102444800  # 2100-01-01
+
+
+@pytest.fixture(autouse=True)
+def interrupt_handler():
+    """``orders create`` leaves SIGINT ignored once an order is sent; a real run ends right after."""
+    handler = signal.getsignal(signal.SIGINT)
+    yield
+    signal.signal(signal.SIGINT, handler)
 
 
 def recorded(name):
