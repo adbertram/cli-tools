@@ -297,7 +297,7 @@ def test_none_of_the_items_can_be_ordered(store, instacart, create, mode, cart):
 
 
 def test_only_a_substitute_went_into_the_cart(stocked, instacart, create, mode):
-    swap_cilantro_for_oranges(instacart)
+    swap_cilantro_for(ORANGES, instacart)
     result = stopped(stocked, instacart, create(*mode), "no_items_available")
     assert result["items"][0]["substituted"] is True
 
@@ -318,20 +318,20 @@ def test_a_rejected_run_puts_back_a_quantity_it_raised(store, instacart, create,
     assert store.cart == {CILANTRO: 1.0, LIMES: 2.0}
 
 
-def swap_cilantro_for_oranges(instacart):
+def swap_cilantro_for(substitute_id, instacart):
     real = instacart.live["UpdateCartItemsMutation"]
 
     def substitute(variables):
         for change in variables["cartItemUpdates"]:
             if change["itemId"] == CILANTRO:
-                change["itemId"] = ORANGES
+                change["itemId"] = substitute_id
         return real(variables)
 
     instacart.live["UpdateCartItemsMutation"] = substitute
 
 
 def test_required_item_substituted(stocked, instacart, create, mode):
-    swap_cilantro_for_oranges(instacart)
+    swap_cilantro_for(ORANGES, instacart)
     value = create(*mode, "--required", CILANTRO)
     result = stopped(stocked, instacart, value, "required_item_unavailable")
     assert result["items"][0]["substituted"] is True
@@ -605,27 +605,69 @@ def test_restore_failing_after_an_interrupt(stocked, instacart, create, mode):
 
 
 def test_a_substitute_left_in_the_cart_is_listed(stocked, instacart, create):
-    swap_cilantro_for_oranges(instacart)
+    swap_cilantro_for(ORANGES, instacart)
     one_cart_read_then_no_network(stocked, instacart)
     not_restored(create("--dry-run"), [{"item_id": ORANGES, "quantity": 1.0}])
 
 
+def oranges_go_in_and_the_answer_is_lost(store, instacart, tries=1, error=None):
+    """The first request to fill the cart adds an orange and gets no answer, ``tries`` times. Later ones work."""
+    real = instacart.live["UpdateCartItemsMutation"]
+
+    def reply(variables):
+        instacart.live["UpdateCartItemsMutation"] = real
+        store.cart[ORANGES] = store.cart.get(ORANGES, 0.0) + 1
+        if error:
+            raise error
+        instacart.queue("UpdateCartItemsMutation", *[answer("oops", status=500)] * (tries - 1))
+        return answer("oops", status=500)
+
+    instacart.live["UpdateCartItemsMutation"] = reply
+
+
+def items_changed(instacart):
+    return {c["itemId"] for sent in instacart.variables("UpdateCartItemsMutation") for c in sent["cartItemUpdates"]}
+
+
 # Nobody said who put them there, so they are not taken out: they may be the family's own.
 @pytest.mark.parametrize("before", [0.0, 2.0], ids=["new", "on-top"])
-@pytest.mark.parametrize("lose", [lambda: answer("oops", status=500), lambda: _raise(KeyboardInterrupt())], ids=["http-500", "interrupt"])
-def test_a_substitute_nobody_named_is_listed(stocked, instacart, create, mode, lose, before):
+@pytest.mark.parametrize(
+    "lost", [{"tries": 4}, {"tries": 1}, {"error": KeyboardInterrupt()}], ids=["no-answer", "retry-answered", "interrupt"]
+)
+def test_a_substitute_nobody_named_is_listed(stocked, instacart, create, mode, lost, before):
     if before:
         stocked.cart[ORANGES] = before
-
-    def swap_and_lose_the_answer(variables):
-        stocked.cart[ORANGES] = before + 1
-        return lose()
-
-    instacart.live["UpdateCartItemsMutation"] = swap_and_lose_the_answer
+    oranges_go_in_and_the_answer_is_lost(stocked, instacart, **lost)
     message = not_restored(create(*mode), [{"item_id": ORANGES, "quantity": 1.0}])
     assert ORANGES in message
     assert stocked.cart == {LIMES: 2.0, ORANGES: before + 1}
+    assert items_changed(instacart) == {CILANTRO}
+    assert not instacart.variables("InitializeCheckout")
     assert order_requests(instacart) == 0
+
+
+def test_a_requested_item_the_cart_already_held_is_not_lowered(stocked, instacart, create, mode):
+    stocked.cart[ORANGES] = 2.0
+    oranges_go_in_and_the_answer_is_lost(stocked, instacart)
+    value = create(*mode, items=[(CILANTRO, 1), (ORANGES, 2)])
+    not_restored(value, [{"item_id": ORANGES, "quantity": 1.0}])
+    assert stocked.cart == {LIMES: 2.0, ORANGES: 3.0}
+    assert order_requests(instacart) == 0
+
+
+def test_a_named_substitute_is_taken_out_and_an_unnamed_one_is_listed(store, instacart, create, mode):
+    swap_cilantro_for(LIMES, instacart)
+    oranges_go_in_and_the_answer_is_lost(store, instacart)
+    not_restored(create(*mode), [{"item_id": ORANGES, "quantity": 1.0}])
+    assert store.cart == {ORANGES: 1.0}
+    assert order_requests(instacart) == 0
+
+
+def test_an_unnamed_substitute_is_listed_when_the_cart_cannot_be_read_again(stocked, instacart, create):
+    one_cart_read_then_no_network(stocked, instacart)
+    oranges_go_in_and_the_answer_is_lost(stocked, instacart)
+    left = [{"item_id": CILANTRO, "quantity": 1.0}, {"item_id": ORANGES, "quantity": 1.0}]
+    not_restored(create("--dry-run"), left)
 
 
 def test_what_the_family_adds_during_a_run_is_no_leftover(stocked, instacart, create):

@@ -65,7 +65,7 @@ def create_order(
         "order_id": None,
         "submitted_at": None,
     }
-    changed: Dict[str, Quantity] = {}  # every item this run may have touched, with the quantity to put back
+    changed: Dict[str, Quantity] = {}  # every item this run may have touched, with the quantity it had before
     held: Dict[str, float] = {}  # and how many of it the cart held when this run last knew
     unanswered: List[Dict[str, Quantity]] = []  # the cart before a request to fill it that got no answer
     asked = {store.local_id(item["item_id"]): item for item in items}
@@ -152,8 +152,11 @@ def _fill_cart(store, before, items, required, result, changed, held, unanswered
         substitutes = [item_id for item_id in updated if item_id not in to_set]
         for item_id in substitutes:
             changed[item_id] = before.get(item_id, (0.0, "each"))
+        unnamed = _add_unnamed(changed, before, lines)
         unanswered.clear()
         _note(held, changed, lines)
+        if unnamed:  # the client may have sent the request twice, and the first one put in something else
+            raise ClientError("api_error", f"The cart holds more than this run added: {', '.join(unnamed)}")
         totals = store.line_totals() if lines else {}
         for record, item_id in zip(result["items"], wanted_ids):
             now = lines.get(item_id, (0.0,))[0]
@@ -222,6 +225,21 @@ def _submit(checkout: Checkout, result: Dict[str, Any]) -> None:
         raise Rejected("checkout_blocked", f"Instacart refused the order: {refusal(answer)}")
 
 
+def _add_unnamed(changed: Dict[str, Quantity], before: Dict[str, Quantity], lines: Dict[str, Quantity]) -> List[str]:
+    """Add what went up in the cart without this run asking or Instacart saying so.
+
+    It has no quantity type, so it is listed as left and never taken out: the family may
+    have added it just then.
+    """
+    unnamed = {
+        item_id: (before.get(item_id, (0.0,))[0], None)
+        for item_id, (amount, _) in lines.items()
+        if item_id not in changed and amount > before.get(item_id, (0.0,))[0]
+    }
+    changed.update(unnamed)
+    return list(unnamed)
+
+
 def _note(held: Dict[str, float], changed: Dict[str, Quantity], lines: Dict[str, Quantity]) -> None:
     held.update({item_id: lines.get(item_id, (0.0,))[0] for item_id in changed})
 
@@ -239,26 +257,18 @@ def _restore(store, changed, held, asked, unanswered, cause: Optional[BaseExcept
 
 
 def _put_back(store, changed, held, asked, unanswered, cause: Optional[BaseException]) -> None:
-    """After a block nothing more is sent, and the error says what is left.
-
-    When the request that filled the cart got no answer, Instacart may have put something
-    else in without saying so. The family may also have added it just then, so whatever is
-    new is listed as left, not taken out.
-    """
+    """After a block nothing more is sent, and the error says what is left."""
     try:
         if getattr(cause, "code", None) == "bot_blocked":
             raise cause
         lines = store.lines()
         for before in unanswered:
-            for item_id, (amount, kind) in lines.items():
-                have = before.get(item_id, (0.0,))[0]
-                if item_id not in changed and amount > have:
-                    changed[item_id] = (have, kind)
+            _add_unnamed(changed, before, lines)
         _note(held, changed, lines)
         undo = {
             item_id: quantity
             for item_id, quantity in changed.items()
-            if lines.get(item_id, (0.0,))[0] != quantity[0] and (item_id in asked or not unanswered)
+            if lines.get(item_id, (0.0,))[0] != quantity[0] and quantity[1]
         }
         if undo:
             lines, _ = store.set_quantities(undo)
