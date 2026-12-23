@@ -67,13 +67,14 @@ def create_order(
     }
     changed: Dict[str, Quantity] = {}  # every item this run may have touched, with the quantity to put back
     held: Dict[str, float] = {}  # and how many of it the cart held when this run last knew
+    unanswered: List[Dict[str, Quantity]] = []  # the cart before a request to fill it that got no answer
     asked = {store.local_id(item["item_id"]): item for item in items}
     if len(asked) < len(items):
         raise ClientError("bad_arguments", "The items file lists a product twice.")
     restoring = False
     try:
         try:
-            _fill_cart(store, before, items, required, result, changed, held)
+            _fill_cart(store, before, items, required, result, changed, held, unanswered)
             checkout = _price(client, store, max_total, slot_id, tip_cents, dry_run, result)
             if dry_run:
                 result["outcome"] = "quote"
@@ -84,17 +85,17 @@ def create_order(
             result.update(outcome="rejected", reason=stop.reason, reason_detail=str(stop))
         if result["outcome"] in ("quote", "rejected"):
             restoring = True
-            _restore(store, changed, held, asked)
+            _restore(store, changed, held, asked, unanswered)
     except BaseException as error:
         if result["outcome"] in SENT:
             return result
         if not restoring:
-            _restore(store, changed, held, asked, error)
+            _restore(store, changed, held, asked, unanswered, error)
         raise
     return result
 
 
-def _fill_cart(store, before, items, required, result, changed, held) -> None:
+def _fill_cart(store, before, items, required, result, changed, held, unanswered) -> None:
     wanted_ids = [store.local_id(item["item_id"]) for item in items]
     products = store.products([*before, *wanted_ids])
     totals = store.line_totals() if before else {}
@@ -146,10 +147,12 @@ def _fill_cart(store, before, items, required, result, changed, held) -> None:
         raise Rejected("item_not_found", f"This store has no such item: {', '.join(unknown)}")
 
     if to_set:
+        unanswered.append(before)
         lines, updated = store.set_quantities(to_set)
         substitutes = [item_id for item_id in updated if item_id not in to_set]
         for item_id in substitutes:
             changed[item_id] = before.get(item_id, (0.0, "each"))
+        unanswered.clear()
         _note(held, changed, lines)
         totals = store.line_totals() if lines else {}
         for record, item_id in zip(result["items"], wanted_ids):
@@ -223,27 +226,39 @@ def _note(held: Dict[str, float], changed: Dict[str, Quantity], lines: Dict[str,
     held.update({item_id: lines.get(item_id, (0.0,))[0] for item_id in changed})
 
 
-def _restore(store, changed, held, asked, cause: Optional[BaseException] = None) -> None:
+def _restore(store, changed, held, asked, unanswered, cause: Optional[BaseException] = None) -> None:
     """Undo this run's cart changes within RESTORE_SECONDS, or raise ``cart_not_restored``."""
     if not changed:
         return
     signal.signal(signal.SIGALRM, _out_of_time)
     signal.setitimer(signal.ITIMER_REAL, RESTORE_SECONDS)
     try:
-        _put_back(store, changed, held, asked, cause)
+        _put_back(store, changed, held, asked, unanswered, cause)
     finally:
         signal.setitimer(signal.ITIMER_REAL, 0)
 
 
-def _put_back(store, changed, held, asked, cause: Optional[BaseException]) -> None:
-    """After a block nothing more is sent, and the error says what is left."""
+def _put_back(store, changed, held, asked, unanswered, cause: Optional[BaseException]) -> None:
+    """After a block nothing more is sent, and the error says what is left.
+
+    When the request that filled the cart got no answer, Instacart may have put something
+    else in without saying so. The family may also have added it just then, so whatever is
+    new is listed as left, not taken out.
+    """
     try:
         if getattr(cause, "code", None) == "bot_blocked":
             raise cause
         lines = store.lines()
+        for before in unanswered:
+            for item_id, (amount, kind) in lines.items():
+                have = before.get(item_id, (0.0,))[0]
+                if item_id not in changed and amount > have:
+                    changed[item_id] = (have, kind)
         _note(held, changed, lines)
         undo = {
-            item_id: quantity for item_id, quantity in changed.items() if lines.get(item_id, (0.0,))[0] != quantity[0]
+            item_id: quantity
+            for item_id, quantity in changed.items()
+            if lines.get(item_id, (0.0,))[0] != quantity[0] and (item_id in asked or not unanswered)
         }
         if undo:
             lines, _ = store.set_quantities(undo)
@@ -253,7 +268,7 @@ def _put_back(store, changed, held, asked, cause: Optional[BaseException]) -> No
             raise ClientError("api_error", "Instacart did not put the cart back.")
     except BaseException as error:  # an unreadable answer too: whatever failed, say what is left in the cart
         if isinstance(error, KeyboardInterrupt) and not isinstance(cause, KeyboardInterrupt):
-            _put_back(store, changed, held, asked, error)  # the first interrupt waits until the cart is back
+            _put_back(store, changed, held, asked, unanswered, error)  # the first interrupt waits until the cart is back
             raise
         names = ", ".join(asked[item_id]["name"] if item_id in asked else item_id for item_id in changed)
         added = {item_id: held.get(item_id, have) - have for item_id, (have, _) in changed.items()}

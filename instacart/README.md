@@ -195,6 +195,7 @@ What a run does:
 - `fee_cents` on a slot is the full price shown for that slot. For the fastest one it covers both the delivery fee and the priority fee.
 - Ctrl+C (SIGINT) before the order is sent puts the cart back, prints an `internal` error and exits 130. While it is being sent, the cart is left alone and the outcome is `unknown` with `submitted_at` set. Once Instacart has answered, or the answer is lost, SIGINT is ignored so the result is always printed.
 - If something fails after items were added, the CLI puts the cart back and reports the error. If the cart cannot be put back, whatever the reason, the error is `cart_not_restored`. After `bot_blocked` it sends nothing more, so that is `cart_not_restored` too.
+- When the request that adds the items gets no answer, Instacart may have put a substitute in without saying so. Whatever else is new in the cart then is listed in `left_in_cart` and left there, because it could also be something you added at that moment.
 - Putting the cart back has 45 seconds in all, retries included.
 
 ### User Account

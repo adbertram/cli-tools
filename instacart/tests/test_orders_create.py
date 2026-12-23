@@ -610,6 +610,35 @@ def test_a_substitute_left_in_the_cart_is_listed(stocked, instacart, create):
     not_restored(create("--dry-run"), [{"item_id": ORANGES, "quantity": 1.0}])
 
 
+# Nobody said who put them there, so they are not taken out: they may be the family's own.
+@pytest.mark.parametrize("before", [0.0, 2.0], ids=["new", "on-top"])
+@pytest.mark.parametrize("lose", [lambda: answer("oops", status=500), lambda: _raise(KeyboardInterrupt())], ids=["http-500", "interrupt"])
+def test_a_substitute_nobody_named_is_listed(stocked, instacart, create, mode, lose, before):
+    if before:
+        stocked.cart[ORANGES] = before
+
+    def swap_and_lose_the_answer(variables):
+        stocked.cart[ORANGES] = before + 1
+        return lose()
+
+    instacart.live["UpdateCartItemsMutation"] = swap_and_lose_the_answer
+    message = not_restored(create(*mode), [{"item_id": ORANGES, "quantity": 1.0}])
+    assert ORANGES in message
+    assert stocked.cart == {LIMES: 2.0, ORANGES: before + 1}
+    assert order_requests(instacart) == 0
+
+
+def test_what_the_family_adds_during_a_run_is_no_leftover(stocked, instacart, create):
+    def add_oranges(variables):
+        stocked.cart[ORANGES] = 1.0
+        return answer("oops", status=500)
+
+    instacart.live["InitializeCheckout"] = add_oranges
+    code, value = create("--dry-run")
+    assert (code, value["error"]["code"]) == (1, "network")
+    assert stocked.cart == {LIMES: 2.0, ORANGES: 1.0}
+
+
 def test_left_in_cart_uses_the_item_id_that_was_asked_for(stocked, instacart, create):
     old = "items_7777-3177720"
     one_cart_read_then_no_network(stocked, instacart)
