@@ -662,3 +662,36 @@ def test_plan_takes_no_screenshot(submitted, tmp_path):
     transport, manifest = submitted
     result = ModuleSubmission.submit(transport, manifest, plan=True, screenshot_dir=tmp_path)
     assert 'portal_screenshot' not in result and not transport.shots
+
+
+@pytest.mark.parametrize('replaced', [False, True])
+def test_demo_files_upload_uses_demo_type_and_leaves_the_deck(submitted, tmp_path, replaced):
+    transport, manifest = submitted
+    archive = tmp_path / 'm1-demo-files.zip'; archive.write_bytes(b'zip')
+    assets = transport.state['assets']
+    deck = dict(assets[0])
+    if replaced:
+        assets.append({'id': 'z1', 'type': 'demo', 'status': 'done', 'fileName': 'old.zip',
+                       'downloadRoute': '/module-assets/download/z1'})
+    calls = []
+    def request(method, url, **kwargs):
+        if method == 'GET':
+            return {'title': 'Clip'}
+        calls.append((method, url, kwargs))
+        return {'id': 'z1'}
+    transport.request = request
+    result = transport.upload_demo_files('Course', 1, archive)
+    assert result['ok'] and result['replaced'] is replaced
+    upload, retype = calls
+    assert upload[0] == ('PUT' if replaced else 'POST')
+    assert upload[1].endswith('/module-assets/z1' if replaced else '/module-assets')
+    assert upload[2]['data'] == {'moduleGuid': 'm1', 'source': 'author-tools', 'type': 'demo'}
+    assert upload[2]['files']['uri'][0] == archive.name
+    assert retype[1].endswith('/module-assets/z1') and retype[2]['json'] == {'type': 'demo'}
+    assert assets[0] == deck
+    # A module holding the zip still submits against its one slide deck.
+    if not replaced:
+        assets.append({'id': 'z1', 'type': 'demo', 'status': 'done', 'fileName': archive.name})
+    calls.clear()
+    assert transport.submit(manifest)['deck']['id'] == 'd1'
+    assert not calls

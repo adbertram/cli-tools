@@ -1,8 +1,8 @@
 {
   "tool": "pluralsight-author",
   "description": "CLI interface for Pluralsight Author opportunities",
-  "discovered_at": "2026-11-21T16:42:00Z",
-  "total_commands": 27,
+  "discovered_at": "2026-12-23T16:50:09Z",
+  "total_commands": 28,
   "global_options": [
     {
       "name": "--version",
@@ -587,6 +587,36 @@
               "required": false,
               "help": "Write nothing; report per clip whether it is unchanged, gets a new version, or would be a new clip",
               "takes_value": false
+            },
+            {
+              "name": "--profile",
+              "type": "TEXT",
+              "required": false,
+              "help": "Auth profile name"
+            }
+          ]
+        },
+        "upload-demo-files": {
+          "help": "Upload a module's demo files zip, replacing the one already there; decks and clips are untouched.",
+          "arguments": [],
+          "options": [
+            {
+              "name": "--course",
+              "type": "TEXT",
+              "required": true,
+              "help": "Exact course title on Author Home"
+            },
+            {
+              "name": "--module-order",
+              "type": "INTEGER",
+              "required": true,
+              "help": "One-based module order"
+            },
+            {
+              "name": "--file",
+              "type": "file",
+              "required": true,
+              "help": "Demo files zip"
             },
             {
               "name": "--profile",

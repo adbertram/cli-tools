@@ -442,6 +442,20 @@ def submit_module(manifest: Path = typer.Option(..., "--manifest", help="Module 
         transport.close()
 
 
+@modules_app.command("upload-demo-files")
+@command
+def upload_demo_files(course: str = typer.Option(..., "--course", help="Exact course title on Author Home"),
+                      module_order: int = typer.Option(..., "--module-order", help="One-based module order"),
+                      file: Path = typer.Option(..., "--file", exists=True, dir_okay=False, help="Demo files zip")):
+    """Upload a module's demo files zip, replacing the one already there; decks and clips are untouched."""
+    from .module_submission import ModuleSubmission
+    transport = ModuleSubmission()
+    try:
+        print_json(transport.upload_demo_files(course, module_order, file))
+    finally:
+        transport.close()
+
+
 register_commands(app, get_config,
     SimpleNamespace(app=modules_app, COMMAND_CREDENTIALS=MODULE_CREDENTIALS),
     name='modules', help='Submit and inspect Pluralsight module assets')

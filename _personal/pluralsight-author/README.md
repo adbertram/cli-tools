@@ -226,6 +226,15 @@ and selectors were discovered from the production Author Dashboard on November 5
 2026. No public author-upload API is used; JSON and multipart requests follow the
 portal's internal API. Source footage is never accepted.
 
+`pluralsight-author modules upload-demo-files --profile default --course "Course title"
+--module-order 1 --file /absolute/m1-demo-files.zip` puts the module's demo files zip
+on the portal as asset type `demo` ("Demo files"). It finds the course and module the
+way `submit` does, replaces a demo files asset already on the module, leaves the slide
+deck and clips untouched, and does not wait for a readback. The result contains `ok`,
+`course_id`, `course_title`, `module_order`, `module_title`, `asset`, and `replaced`.
+A module with more than one matching demo asset fails before any write. The portal page
+allows 1024 MiB per asset and states no file extension restriction.
+
 Before submission, the complete ordered clip set is renamed through the same
 `PUT /content/api/v1/clip/{guid}` operation used by the portal's Save control,
 with the exact `{title}` payload. Legacy numeric-ID clip writes are not used:

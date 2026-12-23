@@ -252,6 +252,32 @@ class ModuleSubmission:
             raise ClientError('More than one portal clip matches a manifest clip.')
         return matches[0] if matches else None
 
+    def upload_asset(self, module, path, asset_type, existing):
+        """Upload a module asset, replacing the first of `existing`, and set its type."""
+        url = ASSETS + 'module-assets' + (f'/{existing[0]["id"]}' if existing else '')
+        with path.open('rb') as file:
+            uploaded = self.request('PUT' if existing else 'POST', url,
+                data={'moduleGuid': module['guid'], 'source': 'author-tools', 'type': asset_type},
+                files={'uri': (path.name, file)})
+        if not isinstance(uploaded, dict) or not uploaded.get('id'):
+            raise ClientError(f'Pluralsight {"deck" if asset_type == "slides" else asset_type} upload returned no asset ID.')
+        self.request('PUT', ASSETS + f'module-assets/{uploaded["id"]}',
+                     params={'source': 'author-tools'}, json={'type': asset_type})
+        return uploaded['id']
+
+    def upload_demo_files(self, course_title, module_order, path):
+        """Put the module's demo files zip on the portal; no readback wait."""
+        path = Path(path)
+        course_id = self.resolve_course(course_title)
+        module = self.inspect(course_id, module_order)
+        demos = [a for a in module['assets'] if a['type'] == 'demo' or a['fileName'] == path.name]
+        if len(demos) > 1:
+            raise ClientError('Pluralsight module has multiple demo file assets; resolve before upload.')
+        asset_id = self.upload_asset(module['module'], path, 'demo', demos)
+        return {'ok': True, 'course_id': course_id, 'course_title': module['course_title'],
+                'module_order': module['module']['index'], 'module_title': module['module']['title'],
+                'asset': {'id': asset_id, 'fileName': path.name, 'type': 'demo'}, 'replaced': bool(demos)}
+
     def plan(self, state, deck, decks, clips):
         """Read-only account of what submit would do; compares remote bytes, writes nothing.
 
@@ -326,15 +352,7 @@ class ModuleSubmission:
         if not deck_ok:
             if submitted:
                 raise ClientError('Submitted module deck differs from current bytes; cannot modify during review.')
-            url = ASSETS + 'module-assets' + (f'/{decks[0]["id"]}' if decks else '')
-            with deck.open('rb') as file:
-                uploaded_deck = self.request('PUT' if decks else 'POST', url,
-                    data={'moduleGuid': module['guid'], 'source': 'author-tools', 'type': 'slides'},
-                    files={'uri': (deck.name, file)})
-            if not isinstance(uploaded_deck, dict) or not uploaded_deck.get('id'):
-                raise ClientError('Pluralsight deck upload returned no asset ID.')
-            self.request('PUT', ASSETS + f'module-assets/{uploaded_deck["id"]}',
-                         params={'source': 'author-tools'}, json={'type': 'slides'})
+            self.upload_asset(module, deck, 'slides', decks)
         for index, clip in enumerate(clips):
             existing = self.portal_clip(state, clip)
             if existing is None and updating:
