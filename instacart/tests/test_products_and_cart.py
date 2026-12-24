@@ -10,6 +10,7 @@ LIMES = "items_8801-17498856"
 
 
 def test_search(store, instacart, run):
+    store.product(LIMES)["viewSection"] = {"itemImage": {"url": "https://images.example/limes.jpg"}}
     code, products = run("products", "search", "--retailer", "12", "limes", "--limit", "7")
     assert code == 0
     assert len(products) == 7
@@ -19,6 +20,7 @@ def test_search(store, instacart, run):
         "name": "Limes",
         "brand": None,
         "size": "1 lb",
+        "image_url": "https://images.example/limes.jpg",
         "price_cents": 275,
         "in_stock": True,
     }
@@ -26,6 +28,36 @@ def test_search(store, instacart, run):
     # The delivery shop, not the pickup shop, at the account's own address.
     assert (sent["query"], sent["shopId"], sent["postalCode"]) == ("limes", "6601", "00000")
     assert len(instacart.variables("Items")[0]["ids"]) == 7
+
+
+def test_images_uses_stable_product_ids_and_never_substitutes(store, instacart, run):
+    store.product(LIMES)["viewSection"] = {"itemImage": {"url": "https://images.example/limes.jpg"}}
+    code, images = run("products", "images", "--retailer", "12", "17498856", "missing", "17498856")
+    assert code == 0
+    assert images == [
+        {"product_id": "17498856", "image_url": "https://images.example/limes.jpg"},
+        {"product_id": "missing", "image_url": None},
+        {"product_id": "17498856", "image_url": "https://images.example/limes.jpg"},
+    ]
+    assert instacart.variables("Items")[0]["ids"] == [LIMES, "items_8801-missing"]
+
+
+def test_images_rejects_non_https_urls(store, run):
+    store.product(LIMES)["viewSection"] = {"itemImage": {"url": "http://images.example/limes.jpg"}}
+    assert run("products", "images", "--retailer", "12", "17498856") == (
+        0,
+        [{"product_id": "17498856", "image_url": None}],
+    )
+
+
+def test_images_rejects_instacarts_missing_item_placeholder(store, run):
+    store.product(LIMES)["viewSection"] = {
+        "itemImage": {"url": "https://d1s8987jlndkbs.cloudfront.net/assets/missing-item-4bbe82.png"}
+    }
+    assert run("products", "images", "--retailer", "12", "17498856") == (
+        0,
+        [{"product_id": "17498856", "image_url": None}],
+    )
 
 
 def test_search_keeps_the_best_match_first(store, run):

@@ -11,7 +11,7 @@ from cli_tools_shared.output import command, print_json, print_table
 
 app = typer.Typer(help="Find products at a store", no_args_is_help=True)
 
-SEARCH_FIELDS = ["item_id", "product_id", "name", "brand", "size", "price_cents", "in_stock"]
+SEARCH_FIELDS = ["item_id", "product_id", "name", "brand", "size", "image_url", "price_cents", "in_stock"]
 
 
 @app.command("search")
@@ -39,7 +39,27 @@ def products_search(
         print_json(products)
 
 
+@app.command("images")
+@command
+@json_errors
+def products_images(
+    product_ids: list[str] = typer.Argument(..., help="Stable product ids from orders or products search"),
+    retailer: str = typer.Option(..., "--retailer", help="Retailer id, as listed by 'orders list'"),
+):
+    """Get primary product image URLs by stable product id.
+
+    Missing or unavailable products return a null image URL and are never substituted.
+
+    Example:
+        instacart products images --retailer 12 17770879 24050862
+    """
+    print_json(Storefront(get_client(), retailer).images(product_ids))
+
+
 COMMAND_CREDENTIALS = {
+    "images": [
+        "custom"
+    ],
     "search": [
         "custom"
     ]

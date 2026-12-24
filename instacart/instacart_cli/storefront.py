@@ -6,7 +6,7 @@ from functools import cached_property
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from .errors import ClientError
-from .order_records import cents
+from .order_records import cents, image_url
 
 SEARCH_GRID = "SearchContentManagementSearchItemGrid"  # the results; other placements are ads and suggestions
 CART_UPDATED = "CartsCartItemUpdateSuccessResponse"
@@ -64,6 +64,13 @@ class Storefront:
         )
         return {product["id"]: product for product in data["items"]}
 
+    def images(self, product_ids: Iterable[str]) -> List[Dict[str, Optional[str]]]:
+        """Primary image URLs by stable product id, preserving every requested id."""
+        ids = list(product_ids)
+        products = self.products([f"{self._item_prefix}{product_id}" for product_id in dict.fromkeys(ids)])
+        by_product_id = {product["productId"]: image_url(product) for product in products.values()}
+        return [{"product_id": product_id, "image_url": by_product_id.get(product_id)} for product_id in ids]
+
     def search(self, text: str, limit: int) -> List[Dict[str, Any]]:
         """Products matching ``text``, best match first."""
         data = self._graphql(
@@ -91,6 +98,7 @@ class Storefront:
                 "name": product["name"],
                 "brand": product["brandName"],
                 "size": product["size"],
+                "image_url": image_url(product),
                 "price_cents": price_cents(product),
                 "in_stock": product["availability"]["available"],
             }

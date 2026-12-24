@@ -105,7 +105,7 @@ instacart orders track ORDER_ID --table
 What to know about the values:
 
 - `subtotal_cents`, `fees_cents`, `tax_cents` and `tip_cents` come from the order's receipt page. All four are `null` when there is no receipt or its rows do not add up to the order's total. Any charge or credit that is not the subtotal, tax or tip counts as a fee.
-- `brand` and `size` come from the store's catalog as it is today, so both are `null` for a product the store no longer lists.
+- `brand`, `size` and `image_url` come from the store's catalog as it is today, so each is `null` for a product the store no longer lists. `image_url` is the primary HTTPS product photo.
 - Items sold by weight have the price per pound in `unit_price_cents` and the number put in the cart in `quantity`. `total_cents` is what was charged.
 - A `replaced` item is the product that arrived. A `refunded` item has `total_cents` 0. An item's `status` is `null` when Instacart gives the line any state other than found, replaced or to refund.
 - `item_id` has the form `items_<location>-<product_id>`, the same one `products search`, `cart` and `orders create` use. The location is the one the order came from. A retailer can deliver from more than one, so commands that take an item id use the product number in it and look that up at the shop that delivers now.
@@ -119,11 +119,14 @@ Requests are at least 1.5 seconds apart, so `--all` takes about 3 seconds per 20
 ```bash
 instacart products search --retailer 12 "whole milk"
 instacart products search --retailer 12 limes --limit 5 --table
+instacart products images --retailer 12 17770879 24050862
 ```
 
 `--retailer` is the `retailer_id` that `orders list` prints (12 is ALDI, 216 is Schnucks). Every command that takes it works on the shop that delivers to the address the account last used on Instacart; a store that does not deliver there is `not_found`.
 
-Results are in Instacart's best-match order, without its ads and suggestions; there is no other order to choose. Each has `item_id`, `product_id`, `name`, `brand`, `size`, `price_cents` and `in_stock`. One search returns what Instacart sends for the first page, about 100 products at most.
+Results are in Instacart's best-match order, without its ads and suggestions; there is no other order to choose. Each has `item_id`, `product_id`, `name`, `brand`, `size`, `image_url`, `price_cents` and `in_stock`. One search returns what Instacart sends for the first page, about 100 products at most.
+
+`products images` reads the current catalog by stable product ID, so it works for prior purchases as well as search results. It returns one `{product_id, image_url}` object for each ID supplied. A product no longer sold at the store, or one without a photo, has `image_url: null`; it never substitutes another product.
 
 ### Cart
 

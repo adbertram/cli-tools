@@ -93,11 +93,19 @@ def test_limit_filter_and_properties(instacart, run):
     assert orders == [{"id": "90000000000000030"}]
 
 
-def queue_detail(instacart, receipt=None, delivery=None):
+def queue_detail(instacart, receipt=None, delivery=None, catalog_image=True, receipt_image=True):
     page = recorded("history_page_1.json")
     instacart.queue("PersonalOrderHistory", answer(page))
-    instacart.queue("PostCheckoutOrderDelivery", answer(delivery or recorded("order_delivery.json")))
-    instacart.queue("Items", answer(recorded("items.json")))
+    delivery = delivery or recorded("order_delivery.json")
+    if receipt_image:
+        delivery["data"]["orderDelivery"]["orderItems"][0]["currentItem"]["viewSection"]["primaryImage"] = {
+            "resizedUrl": "https://images.example/delivered-cereal.jpg"
+        }
+    instacart.queue("PostCheckoutOrderDelivery", answer(delivery))
+    catalog = recorded("items.json")
+    if catalog_image:
+        catalog["data"]["items"][0]["viewSection"] = {"itemImage": {"url": "https://images.example/cereal.jpg"}}
+    instacart.queue("Items", answer(catalog))
     instacart.queue("receipt", answer(recorded("receipt.html")) if receipt is None else receipt)
 
 
@@ -125,11 +133,18 @@ def test_order_detail(instacart, run):
         "name": "Test Cereal",
         "brand": "test brand",
         "size": "18 oz",
+        "image_url": "https://images.example/cereal.jpg",
         "quantity": 2.0,
         "unit_price_cents": 245,
         "total_cents": 490,
         "status": "ok",
     }
+
+
+def test_order_detail_falls_back_to_the_delivered_image_for_the_same_product(instacart, run):
+    queue_detail(instacart, catalog_image=False)
+    _, order = run("orders", "get", "90000000000000040")
+    assert order["items"][0]["image_url"] == "https://images.example/delivered-cereal.jpg"
 
 
 def test_weighed_replaced_refunded_and_unknown_items(instacart, run):
@@ -139,6 +154,7 @@ def test_weighed_replaced_refunded_and_unknown_items(instacart, run):
     # Sold by weight: the price shown is per pound, the quantity is what was put in the cart.
     assert (weighed["quantity"], weighed["unit_price_cents"], weighed["total_cents"]) == (1.0, 329, 767)
     assert (weighed["brand"], weighed["size"]) == (None, "per lb")
+    assert weighed["image_url"] is None
     # A replaced line reports the product that arrived, not the one that was asked for.
     assert (replaced["name"], replaced["item_id"], replaced["status"]) == ("Test Dark Pretzels", "items_8801-503", "replaced")
     assert (refunded["status"], refunded["unit_price_cents"], refunded["total_cents"]) == ("refunded", 4319, 0)

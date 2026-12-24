@@ -22,6 +22,22 @@ def cents(text: Optional[str]) -> Optional[int]:
     return -amount if match[1] else amount
 
 
+def image_url(product: Optional[Dict[str, Any]]) -> Optional[str]:
+    """The primary HTTPS image URL in a current catalog or delivered-order item."""
+    section = (product or {}).get("viewSection") or {}
+    for image_name in ("itemImage", "primaryImage"):
+        image = section.get(image_name) or {}
+        for field in ("url", "resizedUrl"):
+            url = image.get(field)
+            if (
+                isinstance(url, str)
+                and url.startswith("https://")
+                and "/assets/missing-item-" not in url
+            ):
+                return url
+    return None
+
+
 def _utc(text: str) -> datetime:
     return datetime.fromisoformat(text.replace("Z", "+00:00"))
 
@@ -87,6 +103,9 @@ def _item_record(order_item: Dict[str, Any], catalog: Dict[str, Dict[str, Any]],
         "name": item["name"],
         "brand": entry.get("brandName"),
         "size": entry.get("size"),
+        # The delivered item has the same product id as this record. Its
+        # receipt-era photo is a fallback when today's catalog has none.
+        "image_url": image_url(entry) or image_url(item),
         "quantity": order_item["selectedQuantityValue"],
         "unit_price_cents": cents(prices["priceDescriptionString"]),  # "$2.45 each", "$3.29/lb"
         "total_cents": cents(prices["customerPriceString"]),

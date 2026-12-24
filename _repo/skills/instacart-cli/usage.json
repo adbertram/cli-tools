@@ -1,8 +1,8 @@
 {
   "tool": "instacart",
   "description": "CLI interface for Instacart API",
-  "discovered_at": "2026-12-22T20:38:08Z",
-  "total_commands": 24,
+  "discovered_at": "2026-12-24T02:18:55Z",
+  "total_commands": 25,
   "global_options": [
     {
       "name": "--version",
@@ -716,6 +716,31 @@
         }
       ],
       "commands": {
+        "images": {
+          "help": "Get primary product image URLs by stable product id. Missing or unavailable products return a null image URL and are never substituted. Example: instacart products images --retailer 12 17770879 24050862",
+          "arguments": [
+            {
+              "name": "product_ids...",
+              "type": "TEXT",
+              "required": true,
+              "help": "<list[str]>  Stable product ids from orders or products search"
+            }
+          ],
+          "options": [
+            {
+              "name": "--retailer",
+              "type": "TEXT",
+              "required": true,
+              "help": "Retailer id, as listed by 'orders list'"
+            },
+            {
+              "name": "--profile",
+              "type": "TEXT",
+              "required": false,
+              "help": "Auth profile name"
+            }
+          ]
+        },
         "search": {
           "help": "Search one store's products, best match first.",
           "examples": [
